@@ -15,7 +15,7 @@ def _normalize_db_url(url: str) -> str:
     return url
 
 
-_db_url = _normalize_db_url(os.environ.get("DATABASE_URL", "sqlite:///matt_dev.db"))
+_db_url = _normalize_db_url(os.environ.get("DATABASE_URL") or "sqlite:///matt_dev.db")
 
 
 class Config:
