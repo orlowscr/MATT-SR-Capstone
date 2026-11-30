@@ -164,7 +164,7 @@ python -m flask seed
 
 ```powershell
 python -m pip install pytest
-python -m pytest -q
+python -m pytest -q test_app.py
 ```
 
 Tests use an in-memory SQLite database. They never touch Neon and do not need internet access.
@@ -218,7 +218,7 @@ MATT-SR-Capstone/
 ├── migrations/            # database migrations; commit this folder
 ├── templates/             # Flask pages (base, home, assessment, wheel, opfor)
 ├── static/                # Flask CSS and JavaScript
-├── tests/                 # pytest tests for the Flask app
+├── test_app.py          # pytest tests for the Flask app (with conftest.py)
 ├── package.json           # Angular: npm scripts and dependencies
 ├── angular.json
 ├── src/                   # Angular app (src/app holds components, services, mock data)

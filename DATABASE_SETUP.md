@@ -23,7 +23,7 @@ If a migration fails through the pooled host, temporarily use the Neon **direct*
 - Run the app: `python app.py` (or `flask run`)
 - Change a model in `models.py`, then `flask db migrate -m "what changed"` and `flask db upgrade`
 - Reload demo data: `flask seed --reset` (asks for confirmation; wipes ALL rows in the connected database)
-- Tests use in-memory SQLite and never touch Neon: `python -m pytest -q`
+- Tests use in-memory SQLite and never touch Neon: `python -m pytest -q test_app.py`
 
 ## Rules
 - Synthetic data only. No real exercise data, controlled documents, or server addresses in the database or the repo.
