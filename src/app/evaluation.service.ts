@@ -1,9 +1,12 @@
 import { Injectable, signal } from '@angular/core';
-import { CORE_TASKS, INITIAL_EVALUATIONS, MEASURES, PLAY_CARDS, TEAMS } from './mock-data';
+import { CORE_TASKS, EXERCISE, INITIAL_EVALUATIONS, MEASURES, PLAY_CARDS, TEAMS } from './mock-data';
 import { Evaluation, EvaluationInput } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class EvaluationService {
+  readonly exercise = EXERCISE;
+  /** Day numbers 1..dayCount for the current exercise. */
+  readonly days = Array.from({ length: EXERCISE.dayCount }, (_, i) => i + 1);
   readonly teams = TEAMS;
   readonly coreTasks = CORE_TASKS;
   readonly measures = MEASURES;

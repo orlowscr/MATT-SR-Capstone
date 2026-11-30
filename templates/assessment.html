@@ -12,7 +12,7 @@
 {% for team in teams %}
 <section class="panel">
   <h2>{{ team.name }}</h2>
-  <table class="scores">
+  <div class="table-scroll"><table class="scores">
     <thead><tr><th>Area / task</th>{% for l in labels %}<th>{{ l|capitalize }}</th>{% endfor %}</tr></thead>
     <tbody>
     {% for name, counts in team.categories.items() %}
@@ -21,7 +21,7 @@
       </tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 </section>
 {% endfor %}
 {% endblock %}

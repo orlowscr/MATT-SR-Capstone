@@ -22,7 +22,7 @@
   const wheelEl = document.getElementById("wheel");
   if (wheelEl) {
     if (typeof d3 === "undefined") {
-      wheelEl.textContent = "Could not load D3 from the CDN. Check your internet connection.";
+      wheelEl.textContent = "Could not load D3 (static/vendor/d3.min.js is missing).";
     } else {
       fetch("/api/tasks").then(r => r.json()).then(tasks => drawWheel(wheelEl, tasks));
     }
@@ -48,6 +48,7 @@
       .attr("fill", d => STATUS_COLORS[d.data.status] || "#8a96a3")
       .attr("fill-opacity", d => (visible(d.current) ? (d.children ? 0.9 : 0.65) : 0))
       .attr("pointer-events", d => (visible(d.current) ? "auto" : "none"))
+      .attr("visibility", d => (visible(d.current) ? null : "hidden"))
       .attr("stroke", "#fff").attr("d", d => arc(d.current))
       .style("cursor", d => (d.children ? "pointer" : "default"))
       .on("click", (e, p) => p.children && zoom(p))
@@ -78,7 +79,9 @@
         .filter(function (d) { return +this.getAttribute("fill-opacity") || visible(d.target); })
         .attr("fill-opacity", d => (visible(d.target) ? (d.children ? 0.9 : 0.65) : 0))
         .attr("pointer-events", d => (visible(d.target) ? "auto" : "none"))
-        .attrTween("d", d => () => arc(d.current));
+        .attrTween("d", d => () => arc(d.current))
+        .on("start", function (d) { if (visible(d.target)) this.removeAttribute("visibility"); })
+        .on("end", function (d) { if (!visible(d.target)) this.setAttribute("visibility", "hidden"); });
       label.filter(function (d) { return +this.getAttribute("fill-opacity") || labelVisible(d.target); }).transition(t)
         .attr("fill-opacity", d => +labelVisible(d.target)).attrTween("transform", d => () => labelTransform(d.current));
     }
