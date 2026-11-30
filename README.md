@@ -218,7 +218,7 @@ MATT-SR-Capstone/
 ├── migrations/            # database migrations; commit this folder
 ├── templates/             # Flask pages (base, home, assessment, wheel, opfor)
 ├── static/                # Flask CSS and JavaScript
-├── test_app.py          # pytest tests for the Flask app (with conftest.py)
+├── test_app.py            # pytest tests for the Flask app (with conftest.py)
 ├── package.json           # Angular: npm scripts and dependencies
 ├── angular.json
 ├── src/                   # Angular app (src/app holds components, services, mock data)
