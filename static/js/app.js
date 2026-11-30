@@ -1,5 +1,23 @@
 /* Page behavior for the MATT prototype. Each block runs only on its own page. */
 (function () {
+  // Dark mode toggle in the top bar. The choice is saved in this browser.
+  const themeBtn = document.getElementById("theme-toggle");
+  if (themeBtn) {
+    const html = document.documentElement;
+    const sync = () => {
+      const dark = html.getAttribute("data-theme") === "dark";
+      themeBtn.textContent = dark ? "Light mode" : "Dark mode";
+      themeBtn.setAttribute("aria-pressed", String(dark));
+    };
+    themeBtn.addEventListener("click", () => {
+      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      html.setAttribute("data-theme", next);
+      try { localStorage.setItem("matt-theme", next); } catch (e) {}
+      sync();
+    });
+    sync();
+  }
+
   const STATUS_COLORS = { complete: "#2e8b57", "in-progress": "#2f6fca", unscored: "#8a96a3", failed: "#c0392b" };
 
   // Assessment: export sample data to CSV
@@ -47,23 +65,23 @@
     const path = g.selectAll("path").data(root.descendants().slice(1)).join("path")
       .attr("fill", d => STATUS_COLORS[d.data.status] || "#8a96a3")
       .attr("fill-opacity", d => (visible(d.current) ? (d.children ? 0.9 : 0.65) : 0))
+      .attr("stroke-opacity", d => +visible(d.current))
       .attr("pointer-events", d => (visible(d.current) ? "auto" : "none"))
-      .attr("visibility", d => (visible(d.current) ? null : "hidden"))
-      .attr("stroke", "#fff").attr("d", d => arc(d.current))
+      .style("stroke", "var(--panel)").attr("d", d => arc(d.current))
       .style("cursor", d => (d.children ? "pointer" : "default"))
       .on("click", (e, p) => p.children && zoom(p))
       .on("mouseover", (e, d) => { info.innerHTML = `<strong>${d.data.id}</strong><br>${d.data.name}<br><small>Status: ${d.data.status}</small>`; });
     path.append("title").text(d => `${d.data.id} ${d.data.name}`);
 
-    const label = g.append("g").attr("pointer-events", "none").attr("text-anchor", "middle").style("font-size", "10px")
+    const label = g.append("g").attr("pointer-events", "none").attr("text-anchor", "middle").style("font-size", "10px").style("fill", "var(--ink)")
       .selectAll("text").data(root.descendants().slice(1)).join("text").attr("dy", "0.35em")
       .attr("fill-opacity", d => +labelVisible(d.current)).attr("transform", d => labelTransform(d.current))
       .text(d => d.data.id);
 
-    const center = svg.append("circle").attr("r", radius).attr("fill", "#fff").style("cursor", "pointer")
+    const center = svg.append("circle").attr("r", radius).style("fill", "var(--panel)").style("cursor", "pointer")
       .on("click", () => zoom(current.parent || root));
     const centerText = svg.append("text").attr("text-anchor", "middle").attr("dy", "0.35em").attr("pointer-events", "none")
-      .style("font-weight", 600).text(root.data.name);
+      .style("font-weight", 600).style("fill", "var(--ink)").text(root.data.name);
     let current = root;
 
     function zoom(p) {
@@ -78,10 +96,9 @@
       path.transition(t).tween("data", d => { const i = d3.interpolate(d.current, d.target); return t => (d.current = i(t)); })
         .filter(function (d) { return +this.getAttribute("fill-opacity") || visible(d.target); })
         .attr("fill-opacity", d => (visible(d.target) ? (d.children ? 0.9 : 0.65) : 0))
+        .attr("stroke-opacity", d => +visible(d.target))
         .attr("pointer-events", d => (visible(d.target) ? "auto" : "none"))
-        .attrTween("d", d => () => arc(d.current))
-        .on("start", function (d) { if (visible(d.target)) this.removeAttribute("visibility"); })
-        .on("end", function (d) { if (!visible(d.target)) this.setAttribute("visibility", "hidden"); });
+        .attrTween("d", d => () => arc(d.current));
       label.filter(function (d) { return +this.getAttribute("fill-opacity") || labelVisible(d.target); }).transition(t)
         .attr("fill-opacity", d => +labelVisible(d.target)).attrTween("transform", d => () => labelTransform(d.current));
     }

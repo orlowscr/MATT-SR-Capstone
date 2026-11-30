@@ -53,7 +53,7 @@ export class WheelComponent implements AfterViewInit, OnDestroy {
       .innerRadius(d=>d.y0===0?0:d.y0*0.90).outerRadius(d=>Math.max(d.y0*0.90+1,d.y1*0.90-2));
     const colors: Record<string,string>={root:'#10234b',core:'#50b8d6',task:'#94a3b8',measure:'#cbd5e1'};
     const nodes=g.selectAll<SVGPathElement,d3.HierarchyRectangularNode<WheelDatum>>('path').data(root.descendants()).join('path')
-      .attr('d',arc).attr('fill',d=>colors[d.data.type]).attr('stroke','#fff').attr('stroke-width',1.5)
+      .attr('d',arc).attr('fill',d=>colors[d.data.type]).style('stroke','var(--wheel-gap,#fff)').attr('stroke-width',1.5)
       .style('cursor','pointer').on('click',(_,d)=>this.enter(d.data));
     nodes.append('title').text(d=>`${d.data.name} — click to ${d.depth===0?(this.path.length>1?'go up one level':'stay on the full wheel'):d.data.type==='measure'?'evaluate':'zoom'}`);
     g.selectAll<SVGTextElement,d3.HierarchyRectangularNode<WheelDatum>>('text.segment').data(root.descendants().filter(d=>d.depth>0 && d.x1-d.x0>0.20))
