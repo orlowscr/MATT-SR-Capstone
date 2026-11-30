@@ -2,3 +2,13 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
+node_modules/
+dist/
+.angular/
+.env
+.env.*
+!.env.example
+.DS_Store
+coverage/
+.idea/
+instance/
