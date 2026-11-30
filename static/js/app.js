@@ -40,7 +40,7 @@
   const wheelEl = document.getElementById("wheel");
   if (wheelEl) {
     if (typeof d3 === "undefined") {
-      wheelEl.textContent = "Could not load D3 from the CDN. Check your internet connection.";
+      wheelEl.textContent = "Could not load D3 (static/vendor/d3.min.js is missing).";
     } else {
       fetch("/api/tasks").then(r => r.json()).then(tasks => drawWheel(wheelEl, tasks));
     }

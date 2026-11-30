@@ -230,7 +230,7 @@ MATT-SR-Capstone/
 
 ## Important notes
 
-- Task wheel uses **D3 v7 from a public CDN**. It requires internet access on first load. To use offline, download D3 locally and replace the script source in `templates/base.html`.
+- Task wheel uses **D3 v7.9, bundled in `static/vendor/d3.min.js`** (ISC license in `static/vendor/d3.LICENSE.txt`), so it works offline.
 - The Flask server runs in **development mode**; do not expose it publicly. There is **no authentication or authorization yet**: `DEMO_USER` in `config.py` stands in for the signed-in user, and the `User` and `assessor_teams` tables are in place for the upcoming role-based and team-based permissions.
 - Buttons marked DEMO and the CHAT placeholder are not attached to real accounts or services.
 - OPFOR records and evaluations are read-only in the UI for now; the pages show whatever is in the database. Write endpoints, auth, and the MSEL import are still to be built.

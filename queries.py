@@ -3,9 +3,6 @@ from extensions import db
 from models import Event, Evaluation, Inject, Node, Team
 
 RATINGS = ["green", "blue", "red", "amber", "unscored"]
-# Placeholder categories kept so the Assessment page layout is unchanged; they show zeros until
-# the team decides how categories map onto the hierarchy.
-CATEGORIES = ["IDENTIFY", "PROTECT", "DETECT", "RESPOND", "RECOVER"]
 
 
 def current_event():
@@ -71,9 +68,7 @@ def assessment_data(event):
 
     result = []
     for team in Team.query.filter(Team.id.in_(per_team.keys())).order_by(Team.name).all():
-        categories = {name: [0] * len(RATINGS) for name in CATEGORIES}
-        for name in core_names:
-            categories[name] = per_team[team.id].get(name, [0] * len(RATINGS))
+        categories = {name: per_team[team.id].get(name, [0] * len(RATINGS)) for name in core_names}
         result.append({"name": team.name, "categories": categories})
     return result
 

@@ -1,5 +1,7 @@
-import { CoreTask, Evaluation, Measure, PlayCard, Team } from './models';
+import { CoreTask, Evaluation, Exercise, Measure, PlayCard, Team } from './models';
 // PUBLIC DEMONSTRATION DATA ONLY. No sponsor exercise information belongs here.
+// The exercise decides how many days the assessor can pick from.
+export const EXERCISE: Exercise = { id: 'demo-exercise', name: 'Demo Exercise', dayCount: 2, currentDay: 2 };
 export const TEAMS: Team[] = [
   { id: 'team-alpha', name: 'Demo Team Alpha' },
   { id: 'team-beta', name: 'Demo Team Beta' }

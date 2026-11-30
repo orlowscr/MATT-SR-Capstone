@@ -29,7 +29,7 @@
       <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">Dark mode</button></div>
   </header>
   <main>{% block content %}{% endblock %}</main>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+  <script src="{{ url_for('static', filename='vendor/d3.min.js') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

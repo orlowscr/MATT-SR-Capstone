@@ -9,7 +9,7 @@ import { Rating, Measure } from './models';
 <section class="page-heading"><div><span class="eyebrow">ASSESSOR WORKSPACE</span><h1>Evaluations</h1><p>Select a play card, rate measures, and record assessor observations.</p></div><span class="tag">Demo mode · Local only</span></section>
 <div class="filters panel">
   <label>Team <select [ngModel]="teamId()" (ngModelChange)="changeTeam($event)"><option *ngFor="let t of api.teams" [value]="t.id">{{t.name}}</option></select></label>
-  <label>Exercise day <select [ngModel]="day()" (ngModelChange)="changeDay(+$event)"><option [value]="1">Day 1</option><option [value]="2">Day 2</option></select></label>
+  <label>Exercise day <select [ngModel]="day()" (ngModelChange)="changeDay(+$event)"><option *ngFor="let d of api.days" [value]="d">Day {{d}}</option></select></label>
   <label>Play card <select [ngModel]="cardId()" (ngModelChange)="chooseCard($event)"><option *ngFor="let c of cards()" [value]="c.id">{{c.title}}</option></select></label>
 </div>
 <div class="work-grid">
@@ -38,7 +38,7 @@ export class AssessorComponent {
   readonly api = inject(EvaluationService);
   private readonly route = inject(ActivatedRoute);
   readonly teamId = signal('team-alpha');
-  readonly day = signal(2);
+  readonly day = signal(this.api.exercise.currentDay);
   readonly cardId = signal('pc-b');
   readonly selectedId = signal('m211');
   readonly notice = signal('');

@@ -39,7 +39,7 @@ def test_assessment_counts_computed_from_evaluations(client):
     data = client.get("/api/assessment").get_json()
     assert [t["name"] for t in data] == ["CAPSTONE_COURSE"]
     cats = data[0]["categories"]
-    assert cats["IDENTIFY"] == [0, 0, 0, 0, 0]
+    assert "IDENTIFY" not in cats  # no placeholder rows, only real core tasks
     # CT1 leaves: P1 complete (green), P5 in-progress (amber), E1 unscored
     assert cats["Core Task 1"] == [1, 0, 0, 1, 1]
     # CT2 has 6 groups x 4 checkpoints, all unscored
