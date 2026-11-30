@@ -221,12 +221,11 @@ MATT-SR-Capstone/
 ### Run on macOS
 
 ```bash
-cd matt-angular-starter
 npm install
 npm start
 ```
 
-Open https://localhost:4000. Dependencies require internet access during `npm install`.
+Open http://localhost:4200. Dependencies require internet access during `npm install`.
 
 ### Features
 
