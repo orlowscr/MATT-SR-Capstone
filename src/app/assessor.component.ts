@@ -16,7 +16,11 @@ import { EvaluationSaveError, Measure, Rating } from './models';
     <h1>Evaluations</h1>
     <p>Select a play card, rate measures, and record assessor observations.</p>
   </div>
-  <span class="tag">{{ api.loading() ? 'Loading…' : 'Live API' }}</span>
+  <div class="heading-actions">
+    <a class="button outline" *ngIf="teamId()" [href]="reportUrl()" download
+       title="Evaluated measures with comments for this team (CSV)">Download team report</a>
+    <span class="tag">{{ api.loading() ? 'Loading…' : 'Live API' }}</span>
+  </div>
 </section>
 
 <div class="panel empty" *ngIf="api.loading()">Loading assessor catalog…</div>
@@ -126,6 +130,8 @@ export class AssessorComponent {
   readonly selectedMeasure = computed<Measure | undefined>(() => this.measures().find(m => m.id === this.selectedId()));
   readonly loadFailed = computed(() => !!this.api.loadError());
   readonly hasSaveErrors = computed(() => Object.keys(this.api.saveErrors()).length > 0);
+  // Served by Flask (GET /api/report.csv); the dev proxy forwards /api, so the sign-in cookie goes with it.
+  readonly reportUrl = computed(() => `/api/report.csv?team=${encodeURIComponent(this.teamId())}`);
 
   constructor() {
     void this.initialize();

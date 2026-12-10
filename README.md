@@ -180,7 +180,7 @@ python -m pip install pytest
 python -m pytest -q
 ```
 
-`test_auth.py` has one test per login and permission rule.
+`test_auth.py` has one test per login and permission rule. `test_report.py` covers the evaluation report export.
 
 Tests use an in-memory SQLite database. They never touch Neon and do not need internet access.
 
@@ -234,6 +234,8 @@ MATT-SR-Capstone/
 ├── templates/             # Flask pages (base, home, assessment, wheel, opfor)
 ├── static/                # Flask CSS and JavaScript
 ├── test_app.py            # pytest tests for the Flask app (with conftest.py)
+├── test_auth.py           # one test per login and permission rule
+├── test_report.py         # evaluation report export tests
 ├── package.json           # Angular: npm scripts and dependencies
 ├── angular.json
 ├── src/                   # Angular app (src/app holds components, services, and API-backed UI)
@@ -262,7 +264,7 @@ MATT-SR-Capstone/
 ### Features
 
 - `/` home overview with live exercise/catalog summary
-- `/assess` team/day/play-card filters, measure guidance, rating and comments, save confirmation, and backend validation feedback
+- `/assess` team/day/play-card filters, measure guidance, rating and comments, save confirmation, backend validation feedback, and a **Download team report** button
 - `/wheel` D3 sunburst with drill-down, Back (one level), Reset (root), click measure to navigate to assessment, and live evaluation-status coloring
 - shared typed models backed by the Flask assessor catalog API during local development
 
@@ -296,8 +298,23 @@ The login cookie only works when Angular and Flask share an origin; `proxy.conf.
 |---|---|---|
 | GET | `/api/assessor/catalog` | Authorized assessor-facing exercise, teams, tasks, measures, play cards, and evaluations |
 | PUT | `/api/teams/{teamId}/evaluations/{measureId}?playCardId=pc-b` | Upsert rating/comment for measure/card |
+| GET | `/api/report.csv?team={teamId}&day={day}` | Evaluation report download (see below). Both filters are optional |
 
 **Important:** The server must authorize each request, enforce team scope, and identify the current user; front-end filters are not access controls. The current implementation keys evaluations by `(teamId, measureId, playCardId, day)`.
+
+### Evaluation report export
+
+`GET /api/report.csv` downloads a CSV (it opens in Excel) with one row per evaluated measure:
+team, day, play card, core task, measure code and name, rating, the assessor's comment, who saved it, and when (UTC).
+
+- **Leaves out unevaluated items:** a measure with no rating *and* no comment isn't listed. A measure marked Not Assessed that has a comment is kept, because the comment is still the assessor's input.
+- **Follows team permissions:** assessors and OCs get only their assigned teams; leads and admins get every team. Asking for a team you aren't assigned to returns 403; an unknown team returns 404; a bad `team` or `day` value returns 400.
+- **Filters:** `?team=<team id>` and `?day=<n>`; leave either out (or send `all`) for everything.
+- Rows are grouped by team, then day, then play card, then measure code.
+- Cells that begin with `=`, `+`, `-` or `@` get a leading `'`, so a comment can't run as a spreadsheet formula.
+- The response is sent with `Cache-Control: no-store`, so browsers don't keep a cached copy.
+
+Download it from the **Evaluation report** panel on the Flask Assessment page (pick a team and day), or from **Download team report** on the Angular assessor screen. The older **Export summary CSV** button still exports only the color counts per area.
 
 ### Example PUT JSON body
 
@@ -316,6 +333,7 @@ The current Angular UI now includes loading/error handling and server validation
 2. Add Angular unit/integration tests for the API-backed views.
 3. Expand live API coverage for any remaining legacy Flask-rendered overview pages if the team keeps both UIs.
 4. Tighten permission rules for lead/admin access by event scope.
-5. Decide how assessments marked Not Assessed should be represented and reported.
+5. Decide how assessments marked Not Assessed should be represented and reported (the report export currently keeps them only when they have a comment).
+6. Confirm the report columns and format with end users (open item in `docs/PROJECT_PLAN.md`); add a PDF or Word version if they want one.
 
 To build for deployment, run `npm run build`. Configure production environment and API endpoints only after team review.

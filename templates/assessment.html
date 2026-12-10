@@ -3,8 +3,27 @@
 {% block content %}
 <div class="row-head">
   <h1>Assessment</h1>
-  <button id="export-csv">Export CSV</button>
+  <button id="export-csv" title="Color counts per area, as shown below">Export summary CSV</button>
 </div>
+<section class="panel report-panel">
+  <h2>Evaluation report</h2>
+  <p class="muted">Every evaluated measure with its rating and the assessor's comment. Measures nobody has evaluated are left out.</p>
+  <form method="get" action="{{ url_for('api_report_csv') }}" class="report-form">
+    <label>Team
+      <select name="team">
+        <option value="all">All my teams</option>
+        {% for t in report_teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Day
+      <select name="day">
+        <option value="all">All days</option>
+        {% for d in report_days %}<option value="{{ d }}">Day {{ d }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Download report (CSV)</button>
+  </form>
+</section>
 <p class="legend">
   <span class="badge green">Green</span><span class="badge blue">Blue</span><span class="badge red">Red</span><span class="badge amber">Amber</span><span class="badge unscored">Unscored</span>
 </p>
