@@ -1,4 +1,13 @@
-"""Replaces the old tests/test_app.py (which imported the module-level `app`)."""
+"""Data and page tests. `client` is signed in as lead1 (sees all teams); permission tests are in test_auth.py."""
+
+
+import pytest
+
+
+@pytest.fixture()
+def student(login):
+    """Signed in as student1 (assessor on CAPSTONE_COURSE), the old DEMO_USER these tests were written for."""
+    return login("student1")
 
 
 def test_pages_render(client):
@@ -51,13 +60,8 @@ def test_seed_is_idempotent(app):
     assert seed_database() is False
 
 
-def test_api_me_returns_demo_user(client):
-    data = client.get("/api/me").get_json()
-    assert data == {"username": "student1", "role": "ASSESSOR"}
-
-
-def test_assessor_catalog_is_team_scoped_and_shaped_for_frontend(client):
-    data = client.get("/api/assessor/catalog").get_json()
+def test_assessor_catalog_is_team_scoped_and_shaped_for_frontend(student):
+    data = student.get("/api/assessor/catalog").get_json()
     assert data["me"] == {"username": "student1", "role": "ASSESSOR"}
     assert data["teams"] == [{"id": "1", "name": "CAPSTONE_COURSE"}]
     assert data["exercise"]["currentDay"] == 2
@@ -68,8 +72,8 @@ def test_assessor_catalog_is_team_scoped_and_shaped_for_frontend(client):
     assert saved["teamId"] == "1"
 
 
-def test_put_evaluation_creates_day_and_card_scoped_record(client):
-    response = client.put(
+def test_put_evaluation_creates_day_and_card_scoped_record(student):
+    response = student.put(
         "/api/teams/1/evaluations/35?playCardId=pc-b",
         json={"day": 2, "rating": "YELLOW", "comment": "Access review underway."},
     )
@@ -82,13 +86,13 @@ def test_put_evaluation_creates_day_and_card_scoped_record(client):
     assert data["rating"] == "YELLOW"
     assert data["comment"] == "Access review underway."
 
-    catalog = client.get("/api/assessor/catalog").get_json()
+    catalog = student.get("/api/assessor/catalog").get_json()
     saved = next(item for item in catalog["evaluations"] if item["playCardId"] == "pc-b" and item["measureId"] == "35")
     assert saved["rating"] == "YELLOW"
 
 
-def test_put_evaluation_rejects_invalid_rating(client):
-    response = client.put(
+def test_put_evaluation_rejects_invalid_rating(student):
+    response = student.put(
         "/api/teams/1/evaluations/35",
         json={"day": 2, "rating": "PURPLE", "comment": "Nope"},
     )
@@ -98,8 +102,8 @@ def test_put_evaluation_rejects_invalid_rating(client):
     assert data["errors"]["rating"] == "Must be one of: NOT_ASSESSED, GREEN, YELLOW, RED"
 
 
-def test_put_evaluation_rejects_invalid_day_and_comment_type(client):
-    response = client.put(
+def test_put_evaluation_rejects_invalid_day_and_comment_type(student):
+    response = student.put(
         "/api/teams/1/evaluations/35",
         json={"day": 0, "rating": "GREEN", "comment": ["bad"]},
     )
@@ -110,8 +114,8 @@ def test_put_evaluation_rejects_invalid_day_and_comment_type(client):
     assert data["errors"]["comment"] == "Must be a string"
 
 
-def test_put_evaluation_requires_json_object(client):
-    response = client.put(
+def test_put_evaluation_requires_json_object(student):
+    response = student.put(
         "/api/teams/1/evaluations/35",
         data='[]',
         content_type='application/json',
@@ -120,8 +124,8 @@ def test_put_evaluation_requires_json_object(client):
     assert response.get_json()["message"] == "Invalid JSON body"
 
 
-def test_put_evaluation_rejects_non_leaf_node(client):
-    response = client.put(
+def test_put_evaluation_rejects_non_leaf_node(student):
+    response = student.put(
         "/api/teams/1/evaluations/1",
         json={"day": 2, "rating": "GREEN", "comment": "Trying root node"},
     )
@@ -131,18 +135,19 @@ def test_put_evaluation_rejects_non_leaf_node(client):
     assert data["errors"]["measureId"] == "Selected node is not assessable"
 
 
-def test_assessor_catalog_uses_real_inject_measure_mapping(client, app):
+def test_assessor_catalog_uses_real_inject_measure_mapping(student, app):
     from models import Team, User
     from extensions import db
 
-    with app.app_context():
-        user = User.query.filter_by(username="student1").first()
-        blue_team_a = Team.query.filter_by(name="Blue Team A").first()
-        blue_team_a_id = blue_team_a.id
-        user.teams.append(blue_team_a)
-        db.session.commit()
+    # The app fixture already holds an app context, and test requests share its session,
+    # so change the user there (a nested context would leave student1's teams cached as stale).
+    user = User.query.filter_by(username="student1").first()
+    blue_team_a = Team.query.filter_by(name="Blue Team A").first()
+    blue_team_a_id = blue_team_a.id
+    user.teams.append(blue_team_a)
+    db.session.commit()
 
-    data = client.get("/api/assessor/catalog").get_json()
+    data = student.get("/api/assessor/catalog").get_json()
     cards = {item["id"]: item for item in data["playCards"]}
     assert cards["INJ-001"]["teamId"] == str(blue_team_a_id)
     mapped_codes = {

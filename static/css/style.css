@@ -51,3 +51,10 @@ button:disabled { opacity:.6; cursor:default; }
 .inject small { color:var(--muted); }
 .empty { color:var(--muted); font-style:italic; }
 @media (max-width:800px) { .columns, .wheel-wrap { grid-template-columns:1fr; } .meta { margin-left:0; } }
+
+/* Sign-in page and sign-out button */
+.inline-form { display: inline; margin: 0; }
+.login-panel { max-width: 360px; margin: 3rem auto; }
+.login-form { display: flex; flex-direction: column; gap: .75rem; }
+.login-form label { display: flex; flex-direction: column; gap: .25rem; }
+.login-error { color: #b42318; font-weight: 600; }

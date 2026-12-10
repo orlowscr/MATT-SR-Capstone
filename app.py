@@ -1,10 +1,13 @@
 """MATT-inspired training dashboard prototype. Not affiliated with the original MATT product."""
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, abort, jsonify, render_template, request
 from flask_cors import CORS
+from flask_login import current_user, login_required
 
 import queries
+from auth import get_team_or_abort, register_auth, visible_team_ids
 from config import Config
 from extensions import db, migrate
+from models import Team
 from seed import register_cli
 
 
@@ -16,76 +19,105 @@ def create_app(test_config=None):
 
     db.init_app(app)
     migrate.init_app(app, db)
+    register_auth(app)
     CORS(app, resources={r"/api/*": {"origins": ["http://localhost:4200", "http://127.0.0.1:4200"]}})
     register_cli(app)
 
     @app.context_processor
     def inject_globals():
-        return {"event": queries.event_context(app.config["DEMO_USER"])}
+        username = current_user.username if current_user.is_authenticated else None
+        return {"event": queries.event_context(username)}
+
+    # ---------- pages (all require sign-in) ----------
 
     @app.get("/")
+    @login_required
     def home():
         return render_template("home.html", active="home")
 
     @app.get("/assessment")
+    @login_required
     def assessment():
         event = queries.current_event()
         return render_template("assessment.html", active="assessment",
-                               teams=queries.assessment_data(event),
+                               teams=queries.assessment_data(event, visible_team_ids(current_user)),
                                core_tasks=queries.core_task_names(event))
 
     @app.get("/task-wheel")
+    @login_required
     def task_wheel():
         return render_template("wheel.html", active="wheel")
 
     @app.get("/opfor")
+    @login_required
     def opfor():
-        return render_template("opfor.html", active="opfor")
+        teams = queries.visible_teams(queries.current_event(), visible_team_ids(current_user))
+        return render_template("opfor.html", active="opfor", teams=[t.name for t in teams])
+
+    # ---------- JSON API (all require sign-in; team data is limited to the user's teams) ----------
 
     @app.get("/api/tasks")
+    @login_required
     def api_tasks():
+        # The task hierarchy is the same for every team, so any signed-in user may read it.
         return jsonify(queries.task_tree(queries.current_event()))
 
     @app.get("/api/injects")
+    @login_required
     def api_injects():
+        event = queries.current_event()
+        team = request.args.get("team", "all")
+        if team != "all" and event is not None:
+            found = Team.query.filter_by(event_id=event.id, name=team).first()
+            if found is None:
+                abort(404, description="Team not found.")
+            get_team_or_abort(found.id)  # 403 if not assigned
         return jsonify(queries.inject_list(
-            queries.current_event(),
+            event,
             inject_type=request.args.get("type", "all").lower(),
             day=request.args.get("day", "all"),
-            team=request.args.get("team", "all"),
+            team=team,
+            team_ids=visible_team_ids(current_user),
         ))
 
     @app.get("/api/assessment")
+    @login_required
     def api_assessment():
-        return jsonify(queries.assessment_data(queries.current_event()))
+        return jsonify(queries.assessment_data(queries.current_event(), visible_team_ids(current_user)))
 
-    @app.get("/api/me")
-    def api_me():
-        event = queries.current_event()
-        if event is None:
-            return jsonify({"message": "No active event"}), 404
-        catalog = queries.assessor_catalog(event, app.config["DEMO_USER"])
-        if catalog is None:
-            return jsonify({"message": "No active event"}), 404
-        return jsonify(catalog["me"])
+    @app.get("/api/teams")
+    @login_required
+    def api_teams():
+        teams = queries.visible_teams(queries.current_event(), visible_team_ids(current_user))
+        return jsonify([{"id": t.id, "name": t.name} for t in teams])
+
+    @app.get("/api/teams/<int:team_id>/evaluations")
+    @login_required
+    def api_team_evaluations(team_id):
+        team = get_team_or_abort(team_id)
+        return jsonify(queries.team_evaluations(team))
 
     @app.get("/api/assessor/catalog")
+    @login_required
     def api_assessor_catalog():
         event = queries.current_event()
-        catalog = queries.assessor_catalog(event, app.config["DEMO_USER"])
+        catalog = queries.assessor_catalog(event, current_user.username)
         if catalog is None:
             return jsonify({"message": "No active event"}), 404
         return jsonify(catalog)
 
     @app.put("/api/teams/<int:team_id>/evaluations/<int:measure_id>")
+    @login_required
     def api_save_evaluation(team_id, measure_id):
+        # 404 for unknown teams, 403 for teams this user can't edit (other teams, or OCs).
+        get_team_or_abort(team_id, edit=True)
         event = queries.current_event()
         body = request.get_json(silent=True)
         try:
             payload = queries.parse_evaluation_payload(body, event.day if event else 1)
             record = queries.save_assessment(
                 event=event,
-                username=app.config["DEMO_USER"],
+                username=current_user.username,
                 team_id=team_id,
                 measure_id=measure_id,
                 play_card_id=request.args.get("playCardId", payload["play_card_id"]),

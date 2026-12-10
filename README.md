@@ -95,6 +95,19 @@ Then open **http://127.0.0.1:5000**. The server keeps running in that terminal u
   python -m flask seed
   ```
 
+**Signing in.** Every page and API now needs a login. Put a demo password (8+ characters, never a real one) after `DEMO_PASSWORD=` in `.env` **before** `flask seed`, then sign in as any account below. If the database was seeded before logins existed, run `python -m flask db upgrade`, then `python -m flask seed-users`.
+
+| Username | Role | Sees |
+|---|---|---|
+| `student1` | assessor | CAPSTONE_COURSE only |
+| `assessor_a` | assessor | Blue Team A only |
+| `assessor_b` | assessor | Blue Team B only |
+| `oc_a` | oc (observer/controller, read-only) | Blue Team A only |
+| `lead1` | lead | every team |
+| `admin1` | admin | every team |
+
+Other account commands: `python -m flask create-user NAME --role assessor --team "Blue Team A"` and `python -m flask set-password NAME` (both prompt for the password).
+
 ## 4. Run the Angular app
 
 Open a second terminal in the same repo folder (no venv needed):
@@ -164,8 +177,10 @@ python -m flask seed
 
 ```powershell
 python -m pip install pytest
-python -m pytest -q test_app.py
+python -m pytest -q
 ```
+
+`test_auth.py` has one test per login and permission rule.
 
 Tests use an in-memory SQLite database. They never touch Neon and do not need internet access.
 
@@ -232,11 +247,13 @@ MATT-SR-Capstone/
 
 - Task wheel uses **D3 v7.9, bundled in `static/vendor/d3.min.js`** (ISC license in `static/vendor/d3.LICENSE.txt`), so it works offline.
 - The current backend implementation path is **Python Flask + SQLAlchemy + Neon PostgreSQL**.
-- The Flask server runs in **development mode**; do not expose it publicly. There is **no authentication or authorization yet**: `DEMO_USER` in `config.py` stands in for the signed-in user, and the `User` and `assessor_teams` tables are in place for the upcoming role-based and team-based permissions.
+- The Flask server runs in **development mode**; do not expose it publicly.
+- **Logins and permissions** live in `auth.py`. Sign-in uses a session cookie (HttpOnly, SameSite=Lax; set `COOKIE_SECURE=1` behind HTTPS) and salted password hashes. Assessors and OCs see only their assigned teams (`assessor_teams`); leads and admins see all teams; OCs are read-only. Unknown teams return 404 and teams you aren't assigned to return 403. New team-aware routes must call `get_team_or_abort()` or filter with `visible_team_ids()`.
+- Set a long random `SECRET_KEY` in `.env` for any shared database; the default is for local use only.
 - Buttons marked DEMO and the CHAT placeholder are not attached to real accounts or services.
-- OPFOR records and evaluations are read-only in the UI for now; the pages show whatever is in the database. Write endpoints, auth, and the MSEL import are still to be built.
+- OPFOR records and evaluations are read-only in the UI for now; the pages show whatever is in the database. Write endpoints and the MSEL import are still to be built (use `get_team_or_abort(team_id, edit=True)` in the evaluation save endpoint).
 - `Node.status` (used to color the wheel) is stored directly and is not yet derived from evaluations.
-- Before production deployment, add authentication, role-based permissions, CSRF protection, input validation, audit logs, and secure server configuration.
+- Before production deployment, add login rate limiting, CSRF tokens for write endpoints, input validation, audit logs, and secure server configuration.
 
 ## Angular frontend (prototype)
 
@@ -261,12 +278,22 @@ MATT-SR-Capstone/
 | `src/app/app.routes.ts` | Page routes |
 | `src/styles.css` | Shared styling |
 
-### API contract notes
+### Login API (implemented in Flask)
+
+| Method | Route | Result |
+|---|---|---|
+| POST | `/api/login` | JSON `{"username", "password"}` → 200 with the user (same shape as `/api/me`), or 401 |
+| POST | `/api/logout` | 204 |
+| GET | `/api/me` | `{"username", "role", "seesAllTeams", "canEdit", "teams": [{"id", "name"}]}`, or 401 |
+| GET | `/api/teams` | Teams this user may see |
+| GET | `/api/teams/{teamId}/evaluations` | That team's evaluations and comments; 403 if not assigned, 404 if unknown |
+
+The login cookie only works when Angular and Flask share an origin; `proxy.conf.json` already forwards `/api` from the Angular dev server to `http://127.0.0.1:5000`. Until Angular has its own sign-in screen, sign in at http://localhost:5000/login and then open the Angular app at http://localhost:4200. Use the same host name (`localhost`) for both, because browsers share cookies by host name, not port. Any other `/api` call without a login returns 401, which the Angular app should treat as "go to the sign-in screen".
+
+### Assessor API (implemented in Flask, sign-in required)
 
 | Method | Example route | Purpose |
 |---|---|---|
-| GET | `/api/me` | Current user, role and assigned teams |
-| GET | `/api/me` | Current user and role |
 | GET | `/api/assessor/catalog` | Authorized assessor-facing exercise, teams, tasks, measures, play cards, and evaluations |
 | PUT | `/api/teams/{teamId}/evaluations/{measureId}?playCardId=pc-b` | Upsert rating/comment for measure/card |
 

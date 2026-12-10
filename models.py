@@ -6,6 +6,8 @@ Stick to portable column types so the same models work on Neon (Postgres) and SQ
 """
 from datetime import datetime, timezone
 
+from flask_login import UserMixin
+
 from extensions import db
 
 
@@ -37,14 +39,17 @@ class Team(db.Model):
     name = db.Column(db.String(120), nullable=False)
 
 
-class User(db.Model):
+class User(UserMixin, db.Model):
     __tablename__ = "users"
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
-    # assessor | oc (observer/controller) | lead | admin
+    # assessor | oc (observer/controller) | lead | admin. What each can do is in auth.py.
     role = db.Column(db.String(20), nullable=False, default="assessor")
     teams = db.relationship("Team", secondary=assessor_teams, backref="assessors")
-    # Password/auth fields are intentionally not here yet. Add them with the auth step.
+    # Salted hash from werkzeug (never the password itself). Null = can't sign in yet.
+    password_hash = db.Column(db.String(255))
+    # Set False to block sign-in without deleting the user's history.
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
 
 
 class Node(db.Model):

@@ -19,13 +19,18 @@
   <div class="banner">{{ event.classification }} · TRAINING DATA ONLY</div>
   <header class="topbar">
     <a class="brand" href="{{ url_for('home') }}">MATT <span>prototype</span></a>
+    {% if current_user.is_authenticated %}
     <nav>
       <a href="{{ url_for('home') }}" class="{{ 'active' if active == 'home' }}">Home</a>
       <a href="{{ url_for('assessment') }}" class="{{ 'active' if active == 'assessment' }}">Assessment</a>
       <a href="{{ url_for('task_wheel') }}" class="{{ 'active' if active == 'wheel' }}">Task Wheel</a>
       <a href="{{ url_for('opfor') }}" class="{{ 'active' if active == 'opfor' }}">OPFOR</a>
     </nav>
-    <div class="meta">{{ event.name }} · Day {{ event.day }} · {{ event.user }} <button class="demo" disabled>CHAT (DEMO)</button>
+    {% endif %}
+    <div class="meta">{{ event.name }} · Day {{ event.day }}
+      {% if current_user.is_authenticated %}· {{ current_user.username }} ({{ current_user.role }})
+      <form method="post" action="{{ url_for('auth.logout_form') }}" class="inline-form"><button type="submit">Sign out</button></form>
+      <button class="demo" disabled>CHAT (DEMO)</button>{% endif %}
       <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">Dark mode</button></div>
   </header>
   <main>{% block content %}{% endblock %}</main>
