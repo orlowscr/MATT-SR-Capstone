@@ -25,6 +25,11 @@ class Config:
     SQLALCHEMY_ENGINE_OPTIONS = (
         {} if _db_url.startswith("sqlite") else {"pool_pre_ping": True, "pool_recycle": 300}
     )
-    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-me")
-    # There is no login yet; this stands in for the signed-in user in the page header.
-    DEMO_USER = os.environ.get("DEMO_USER", "student1")
+    # Signs the login cookie. Anyone who knows it can forge a session, so set a long random
+    # value in .env for any shared or deployed database: python -c "import secrets; print(secrets.token_hex(32))"
+    SECRET_KEY = os.environ.get("SECRET_KEY") or "dev-only-change-me"
+    # Login cookie: not readable by JavaScript, not sent on cross-site requests.
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    # Set COOKIE_SECURE=1 when served over HTTPS so the cookie never travels in plain text.
+    SESSION_COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "0") == "1"

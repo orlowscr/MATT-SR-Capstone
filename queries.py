@@ -10,11 +10,30 @@ def current_event():
     return Event.query.order_by(Event.id).first()
 
 
-def event_context(demo_user):
+def event_context(username):
     event = current_event()
     if event is None:  # empty database: run `flask seed`
-        return {"name": "No event (run: flask seed)", "day": 1, "classification": "UNCLASSIFIED", "user": demo_user}
-    return {"name": event.name, "day": event.day, "classification": event.classification, "user": demo_user}
+        return {"name": "No event (run: flask seed)", "day": 1, "classification": "UNCLASSIFIED", "user": username}
+    return {"name": event.name, "day": event.day, "classification": event.classification, "user": username}
+
+
+def visible_teams(event, team_ids=None):
+    """Teams in this event, limited to team_ids unless it is None (= all teams)."""
+    if event is None:
+        return []
+    query = Team.query.filter(Team.event_id == event.id)
+    if team_ids is not None:
+        query = query.filter(Team.id.in_(team_ids))
+    return query.order_by(Team.name).all()
+
+
+def team_evaluations(team):
+    """Every evaluation for one team, with the measure code and the assessor's comment."""
+    evals = (Evaluation.query.join(Node, Evaluation.node_id == Node.id)
+             .filter(Evaluation.team_id == team.id).order_by(Node.code).all())
+    return [{"id": e.id, "measure": e.node.code, "measureName": e.node.name, "status": e.status,
+             "rating": e.rating, "comment": e.comment,
+             "updatedAt": e.updated_at.isoformat() if e.updated_at else None} for e in evals]
 
 
 def task_tree(event):
@@ -40,10 +59,11 @@ def core_task_names(event):
     return [n.name for n in roots]
 
 
-def assessment_data(event):
+def assessment_data(event, team_ids=None):
     """Per team, per category: [green, blue, red, amber, unscored] counts, computed from evaluations.
 
-    Only teams that have at least one evaluation are returned.
+    Only teams that have at least one evaluation are returned. team_ids limits the result to those
+    teams (None = every team); callers pass auth.visible_team_ids(current_user).
     """
     if event is None:
         return []
@@ -57,7 +77,10 @@ def assessment_data(event):
 
     core_names = core_task_names(event)
     evals = (Evaluation.query.join(Node, Evaluation.node_id == Node.id)
-             .filter(Node.event_id == event.id).all())
+             .filter(Node.event_id == event.id))
+    if team_ids is not None:
+        evals = evals.filter(Evaluation.team_id.in_(team_ids))
+    evals = evals.all()
 
     per_team = {}
     for ev in evals:
@@ -73,8 +96,11 @@ def assessment_data(event):
     return result
 
 
-def inject_list(event, inject_type="all", day="all", team="all"):
-    """Filtered injects, same fields and filter behavior as the old /api/injects."""
+def inject_list(event, inject_type="all", day="all", team="all", team_ids=None):
+    """Filtered injects, same fields and filter behavior as the old /api/injects.
+
+    team_ids limits the result to those teams (None = every team).
+    """
     if event is None:
         return []
     if day != "all" and not str(day).isdigit():
@@ -86,6 +112,8 @@ def inject_list(event, inject_type="all", day="all", team="all"):
         query = query.filter(Inject.day == int(day))
     if team != "all":
         query = query.filter(Team.name == team)
+    if team_ids is not None:
+        query = query.filter(Inject.team_id.in_(team_ids))
     return [
         {"id": i.code, "title": i.title, "type": i.inject_type, "day": i.day, "team": i.team.name,
          "status": i.status, "priority": i.priority, "description": i.description}

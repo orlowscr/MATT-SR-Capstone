@@ -5,7 +5,7 @@
 <form id="opfor-filters" class="filters">
   <label>Type <select name="type"><option value="all">All</option><option value="red">Red</option><option value="white">White</option></select></label>
   <label>Day <select name="day"><option value="all">All</option><option value="1">1</option><option value="2">2</option></select></label>
-  <label>Team <select name="team"><option value="all">All</option><option>Blue Team A</option><option>Blue Team B</option></select></label>
+  <label>Team <select name="team"><option value="all">All</option>{% for t in teams %}<option>{{ t }}</option>{% endfor %}</select></label>
   <button type="button" id="refresh">Refresh</button>
   <label class="inline"><input type="checkbox" id="auto-refresh"> Auto-refresh (30s)</label>
 </form>

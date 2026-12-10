@@ -1,4 +1,4 @@
-"""Replaces the old tests/test_app.py (which imported the module-level `app`)."""
+"""Data and page tests. `client` is signed in as lead1 (sees all teams); permission tests are in test_auth.py."""
 
 
 def test_pages_render(client):

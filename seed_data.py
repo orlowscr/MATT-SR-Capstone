@@ -3,7 +3,17 @@
 This is the old data.py, kept as seed input. The app itself reads from the database.
 """
 EVENT = {"name": "Capstone Course", "day": 2, "classification": "UNCLASSIFIED"}
-DEMO_USER = {"username": "student1", "role": "assessor"}
+# One demo account per role, for testing logins and permissions. Passwords are NOT stored here:
+# `flask seed` sets them all to DEMO_PASSWORD from .env. "teams" = teams the account is assigned to
+# (leads and admins see every team regardless).
+DEMO_USERS = [
+    {"username": "student1", "role": "assessor", "teams": ["CAPSTONE_COURSE"]},
+    {"username": "assessor_a", "role": "assessor", "teams": ["Blue Team A"]},
+    {"username": "assessor_b", "role": "assessor", "teams": ["Blue Team B"]},
+    {"username": "oc_a", "role": "oc", "teams": ["Blue Team A"]},
+    {"username": "lead1", "role": "lead", "teams": []},
+    {"username": "admin1", "role": "admin", "teams": []},
+]
 
 # The team whose measures the sample evaluations belong to.
 ASSESSED_TEAM = "CAPSTONE_COURSE"
