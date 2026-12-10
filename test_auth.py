@@ -261,3 +261,54 @@ def test_require_role_decorator(app, anon, login):
 def test_require_role_rejects_unknown_role():
     with pytest.raises(ValueError):
         require_role("superuser")
+
+
+# ---------- evaluation save + assessor catalog (merged from main) ----------
+
+SAVE_BODY = {"day": 2, "rating": "GREEN", "comment": "ok"}
+
+
+def _leaf_measure_id(app):
+    from models import Node
+    return next(n.id for n in Node.query.all() if not n.children)
+
+
+def test_save_and_catalog_need_sign_in(anon, app):
+    assert anon.get("/api/assessor/catalog").status_code == 401
+    assert anon.put(f"/api/teams/1/evaluations/{_leaf_measure_id(app)}", json=SAVE_BODY).status_code == 401
+
+
+def test_oc_cannot_save_evaluations(login, app):
+    team_a = Team.query.filter_by(name="Blue Team A").first()
+    resp = login("oc_a").put(f"/api/teams/{team_a.id}/evaluations/{_leaf_measure_id(app)}", json=SAVE_BODY)
+    assert resp.status_code == 403
+
+
+def test_assessor_saves_only_on_own_team(login, app):
+    team_a = Team.query.filter_by(name="Blue Team A").first()
+    team_b = Team.query.filter_by(name="Blue Team B").first()
+    client = login("assessor_a")
+    measure = _leaf_measure_id(app)
+    assert client.put(f"/api/teams/{team_b.id}/evaluations/{measure}", json=SAVE_BODY).status_code == 403
+    assert client.put(f"/api/teams/{team_a.id}/evaluations/{measure}", json=SAVE_BODY).status_code == 200
+    assert client.put(f"/api/teams/9999/evaluations/{measure}", json=SAVE_BODY).status_code == 404
+
+
+def test_catalog_lists_only_signed_in_users_teams(login):
+    data = login("assessor_b").get("/api/assessor/catalog").get_json()
+    assert data["me"]["username"] == "assessor_b"
+    assert [t["name"] for t in data["teams"]] == ["Blue Team B"]
+
+
+def test_seed_users_sets_password_on_old_demo_user_without_one(app):
+    from seed import seed_users
+    from models import Event
+    user = User.query.filter_by(username="student1").first()
+    user.password_hash = None
+    db.session.commit()
+    added = seed_users(Event.query.first(), password="another-pass-123")
+    assert "student1 (password set)" in added
+    assert check_password(user, "another-pass-123")
+    # A password that is already set is never overwritten.
+    seed_users(Event.query.first(), password="third-pass-1234")
+    assert check_password(user, "another-pass-123")

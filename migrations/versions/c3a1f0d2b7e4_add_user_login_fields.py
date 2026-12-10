@@ -1,7 +1,7 @@
 """add user login fields (password_hash, is_active)
 
 Revision ID: c3a1f0d2b7e4
-Revises: 9b39b6b2c50f
+Revises: 20261210_add_inject_measure_mapping
 Create Date: 2026-12-10
 
 """
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 revision = 'c3a1f0d2b7e4'
-down_revision = '9b39b6b2c50f'
+down_revision = "20261210_add_inject_measure_mapping"
 branch_labels = None
 depends_on = None
 

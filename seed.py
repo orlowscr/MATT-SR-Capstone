@@ -53,7 +53,14 @@ def seed_users(event, password=None):
     teams = {t.name: t for t in Team.query.filter_by(event_id=event.id)}
     added = []
     for spec in seed_data.DEMO_USERS:
-        if User.query.filter_by(username=spec["username"]).first() is not None:
+        existing = User.query.filter_by(username=spec["username"]).first()
+        if existing is not None:
+            # Databases seeded before logins existed have demo users with no password
+            # (e.g. student1). Give those the demo password so they can sign in; never
+            # overwrite a password someone already set.
+            if password and not existing.password_hash:
+                set_password(existing, password)
+                added.append(existing.username + " (password set)")
             continue
         user = User(username=spec["username"], role=spec["role"])
         user.teams.extend(teams[name] for name in spec["teams"] if name in teams)
@@ -84,18 +91,27 @@ def seed_database(reset=False, demo_password=None):
     leaves = []
     _add_nodes(event, seed_data.TASKS, leaves=leaves)
     db.session.flush()
+    leaf_by_code = {node.code: node for node, _ in leaves}
 
     for node, status in leaves:
         workflow, rating = _STATUS_TO_EVAL[status]
-        db.session.add(Evaluation(node_id=node.id, team_id=teams[seed_data.ASSESSED_TEAM].id,
-                                  status=workflow, rating=rating))
+        db.session.add(Evaluation(
+            node_id=node.id,
+            team_id=teams[seed_data.ASSESSED_TEAM].id,
+            play_card="general",
+            day=event.day,
+            status=workflow,
+            rating=rating,
+        ))
 
     for item in seed_data.INJECTS:
-        db.session.add(Inject(
+        inject = Inject(
             event_id=event.id, team_id=teams[item["team"]].id, code=item["id"], title=item["title"],
             inject_type=item["type"], day=item["day"], status=item["status"],
             priority=item["priority"], description=item["description"],
-        ))
+        )
+        inject.measures = [leaf_by_code[code] for code in item.get("measure_codes", []) if code in leaf_by_code]
+        db.session.add(inject)
     db.session.commit()
     seed_users(event, demo_password)
     return True

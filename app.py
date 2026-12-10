@@ -1,5 +1,6 @@
 """MATT-inspired training dashboard prototype. Not affiliated with the original MATT product."""
 from flask import Flask, abort, jsonify, render_template, request
+from flask_cors import CORS
 from flask_login import current_user, login_required
 
 import queries
@@ -19,6 +20,7 @@ def create_app(test_config=None):
     db.init_app(app)
     migrate.init_app(app, db)
     register_auth(app)
+    CORS(app, resources={r"/api/*": {"origins": ["http://localhost:4200", "http://127.0.0.1:4200"]}})
     register_cli(app)
 
     @app.context_processor
@@ -94,6 +96,41 @@ def create_app(test_config=None):
     def api_team_evaluations(team_id):
         team = get_team_or_abort(team_id)
         return jsonify(queries.team_evaluations(team))
+
+    @app.get("/api/assessor/catalog")
+    @login_required
+    def api_assessor_catalog():
+        event = queries.current_event()
+        catalog = queries.assessor_catalog(event, current_user.username)
+        if catalog is None:
+            return jsonify({"message": "No active event"}), 404
+        return jsonify(catalog)
+
+    @app.put("/api/teams/<int:team_id>/evaluations/<int:measure_id>")
+    @login_required
+    def api_save_evaluation(team_id, measure_id):
+        # 404 for unknown teams, 403 for teams this user can't edit (other teams, or OCs).
+        get_team_or_abort(team_id, edit=True)
+        event = queries.current_event()
+        body = request.get_json(silent=True)
+        try:
+            payload = queries.parse_evaluation_payload(body, event.day if event else 1)
+            record = queries.save_assessment(
+                event=event,
+                username=current_user.username,
+                team_id=team_id,
+                measure_id=measure_id,
+                play_card_id=request.args.get("playCardId", payload["play_card_id"]),
+                day=payload["day"],
+                rating=payload["rating"],
+                comment=payload["comment"],
+            )
+            return jsonify(queries.evaluation_to_api(record))
+        except queries.ApiError as exc:
+            response = {"message": exc.message}
+            if exc.details:
+                response["errors"] = exc.details
+            return jsonify(response), exc.status_code
 
     return app
 

@@ -47,13 +47,18 @@ TASKS = [
 
 INJECTS = [
     {"id": "INJ-001", "title": "Suspicious authentication activity", "type": "red", "day": 2,
-     "team": "Blue Team A", "status": "not-started", "priority": "High", "description": "Investigate a training alert describing repeated authentication failures."},
+     "team": "Blue Team A", "status": "not-started", "priority": "High", "description": "Investigate a training alert describing repeated authentication failures.",
+     "measure_codes": ["CT2.1.P1", "CT2.2.P1"]},
     {"id": "INJ-002", "title": "Unusual outbound traffic", "type": "red", "day": 2,
-     "team": "Blue Team A", "status": "running", "priority": "Medium", "description": "Review simulated network telemetry for an anomalous outbound connection."},
+     "team": "Blue Team A", "status": "running", "priority": "Medium", "description": "Review simulated network telemetry for an anomalous outbound connection.",
+     "measure_codes": ["CT1.1.P1", "CT1.1.P5"]},
     {"id": "INJ-003", "title": "Phishing report triage", "type": "red", "day": 2,
-     "team": "Blue Team B", "status": "stopped", "priority": "Low", "description": "Close out a reported simulated phishing email."},
+     "team": "Blue Team B", "status": "stopped", "priority": "Low", "description": "Close out a reported simulated phishing email.",
+     "measure_codes": ["CT3.1.P1", "CT3.2.P1"]},
     {"id": "INJ-004", "title": "Service access review", "type": "red", "day": 1,
-     "team": "Blue Team B", "status": "not-started", "priority": "Medium", "description": "Inspect access logs for the training service."},
+     "team": "Blue Team B", "status": "not-started", "priority": "Medium", "description": "Inspect access logs for the training service.",
+     "measure_codes": ["CT1.2.E1", "CT4.1.P1"]},
     {"id": "INJ-005", "title": "Recovery communications", "type": "white", "day": 2,
-     "team": "Blue Team B", "status": "running", "priority": "Low", "description": "Practice incident communication procedures."}
+     "team": "Blue Team B", "status": "running", "priority": "Low", "description": "Practice incident communication procedures.",
+     "measure_codes": ["CT5.1.P1", "CT7.1.P1"]}
 ]
