@@ -14,17 +14,17 @@ The direction follows the two priorities end users named in the 10/22 meeting: *
 
 > **Pending approval:** The team contract lists "re-architecting the whole system" as out of scope. Before development begins, the team will confirm this scoped approach with the faculty advisor and the sponsor.
 
-### Proposed technology stack
+### Technology stack
 
 | Layer | Technology | Rationale |
 |---|---|---|
-| Back end | Java, Spring Boot, Spring Security | Matches the architecture of the existing system, which keeps the data model and behavior close to the original |
-| Database | MongoDB | Matches the existing system's data store |
-| Front end | Angular (current version) | A maintained successor to the framework used in the existing system |
-| Assessment wheel | D3.js | Same charting library the existing wheel uses |
-| Environments | Docker Compose | One consistent environment for every developer, with separate development and production settings |
+| Back end | Python Flask | Matches the current working prototype and lets the team ship the assessor workflow quickly in a stack the repository already uses |
+| Database | Neon PostgreSQL (SQL) | Matches the repository's current database setup, works well with Flask and SQLAlchemy, and supports shared development safely with branches |
+| Front end | Angular (current version) | Matches the current prototype direction for the assessor UI |
+| Assessment wheel | D3.js | Matches the current wheel implementation and interaction needs |
+| Environments | Local Flask/Angular startup now; Docker Compose only if the team later decides it is useful | Keeps development moving without adding environment work before it is needed |
 
-The current Flask prototype in this repository remains useful as a reference for page layout and the wheel. Moving to the stack above needs team confirmation.
+The current Flask prototype in this repository is the active implementation path for the assessor workflow.
 
 ---
 
@@ -47,17 +47,17 @@ The current Flask prototype in this repository remains useful as a reference for
 
 | Step | Scope | Owner(s) | Depends on |
 |---|---|---|---|
-| **1. Foundation** | Repository structure; Spring Boot, MongoDB, and Angular setup; Docker Compose; separate development and production settings; approved sample data | Srithan Mopuru, Noah Nguyen | None |
+| **1. Foundation** | Repository structure; Flask, Neon PostgreSQL, and Angular setup; local development workflow; approved sample data | Srithan Mopuru, Noah Nguyen | None |
 | **2. Data model** | Exercise, Team, User (role and assigned teams), Core Task → Task → Measure (with an assessor guidance field), Inject / Play Card (with measure codes), Measure Evaluation | Xuhui Zou | Step 1 (design can begin now) |
 | **3. Authentication and team-based permissions** | Login; Assessor, Assessment Lead, and Administrator roles; assessors limited to their assigned team(s), enforced on the server | Luke Link, Cooper Orlowski | User and Team models from Step 2 |
-| **4. Evaluation API and assessor screen** | Evaluations grouped by play card and day; assessor comments shown in the list; clear confirmation when an entry is saved | Srithan Mopuru | Steps 2 and 3 (can start with mock data) |
-| **5. Assessment wheel** | Readable labels, back and reset navigation, and selecting a measure opens its evaluation | Sam Anderson | Mock data first, then the Step 4 API |
+| **4. Evaluation API and assessor screen** | Evaluations grouped by play card and day; assessor comments shown in the list; clear confirmation when an entry is saved | Srithan Mopuru | Steps 2 and 3 |
+| **5. Assessment wheel** | Readable labels, back and reset navigation, and selecting a measure opens its evaluation | Sam Anderson | Step 4 API |
 | **Later** | Report export (includes comments, leaves out unevaluated items); data import with validation, preview, and row-level error reporting | To be assigned | Steps 4 and 5 |
 
 ### Working agreements
 
 - **API contract first:** each owner adds their endpoints to a shared API list during week 1, so front-end and back-end work proceed against the same definitions.
-- **Mock data:** front-end work (Steps 4 and 5) begins with mock data and connects to the live API when it is ready.
+- **Live API alignment:** front-end work for Steps 4 and 5 should stay aligned with the Flask assessor catalog and evaluation API so the UI and backend remain consistent.
 - **Shared evaluation format:** Steps 4 and 5 use the same evaluation data format, so selecting a measure on the wheel opens the same record shown on the assessor screen.
 - **Issue tracking:** each step is tracked as a GitHub issue under the appropriate milestone.
 
@@ -82,7 +82,6 @@ The current Flask prototype in this repository remains useful as a reference for
 ## 5. Open Items
 
 - Confirm the scoped approach with the faculty advisor and the sponsor.
-- Confirm the technology stack as a team.
 - Confirm the play card structure and who can edit play cards.
 - Confirm the final report format with end users.
 - Agree on milestone due dates.

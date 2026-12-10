@@ -57,6 +57,7 @@ class Node(db.Model):
     code = db.Column(db.String(40), nullable=False)        # stable human ID, e.g. "CT1.1.P5"
     name = db.Column(db.String(255), nullable=False)
     node_type = db.Column(db.String(40), nullable=False, default="task")  # team-defined label
+    guidance = db.Column(db.Text)
     status = db.Column(db.String(20), nullable=False, default="unscored")  # demo status shown on the wheel
     position = db.Column(db.Integer, nullable=False, default=0)            # sibling order
 
@@ -67,12 +68,16 @@ class Node(db.Model):
 
 
 class Evaluation(db.Model):
-    """An assessor's entry for one measure (Node) for one team."""
+    """An assessor's entry for one measure (Node) for one team and play-card/day context."""
     __tablename__ = "evaluations"
-    __table_args__ = (db.UniqueConstraint("node_id", "team_id", name="uq_eval_node_team"),)
+    __table_args__ = (
+        db.UniqueConstraint("node_id", "team_id", "play_card", "day", name="uq_eval_node_team_card_day"),
+    )
     id = db.Column(db.Integer, primary_key=True)
     node_id = db.Column(db.Integer, db.ForeignKey("nodes.id"), nullable=False, index=True)
     team_id = db.Column(db.Integer, db.ForeignKey("teams.id"), nullable=False, index=True)
+    play_card = db.Column(db.String(120), nullable=False, default="general", index=True)
+    day = db.Column(db.Integer, nullable=False, default=1, index=True)
     status = db.Column(db.String(20), nullable=False, default="not-started")  # workflow state
     rating = db.Column(db.String(20), nullable=False, default="unscored")     # green|blue|red|amber|unscored
     comment = db.Column(db.Text)                                               # what the assessor wrote
@@ -97,3 +102,16 @@ class Inject(db.Model):
     description = db.Column(db.Text)
 
     team = db.relationship("Team")
+    measures = db.relationship(
+        "Node",
+        secondary="inject_measures",
+        order_by="Node.position",
+        backref=db.backref("injects", lazy="dynamic"),
+    )
+
+
+inject_measures = db.Table(
+    "inject_measures",
+    db.Column("inject_id", db.Integer, db.ForeignKey("injects.id"), primary_key=True),
+    db.Column("node_id", db.Integer, db.ForeignKey("nodes.id"), primary_key=True),
+)

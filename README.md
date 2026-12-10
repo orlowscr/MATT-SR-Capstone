@@ -6,7 +6,7 @@
 
 | Document | Contents |
 |---|---|
-| [Project Plan](docs/PROJECT_PLAN.md) | Project direction, proposed stack, team responsibilities, build sequence, and sensitive-information rules |
+| [Project Plan](docs/PROJECT_PLAN.md) | Project direction, current stack decision, team responsibilities, build sequence, and sensitive-information rules |
 | [Test Instance Review (11/11)](docs/findings/2026-11-11-test-instance-review.md) | Usability findings from the MATT test instance, mapped to requirements |
 | [Database Setup](DATABASE_SETUP.md) | Neon Postgres connection, migrations, and seeding |
 
@@ -17,9 +17,9 @@ Both apps live at the repository root and are started from there.
 | App | What it shows | Start with | Open |
 |---|---|---|---|
 | **Flask** (Python) | Home, Assessment scores, Task Wheel, OPFOR dashboard, and the JSON API, all reading from the database (Neon, or a local SQLite file) | `python -m flask run` | http://127.0.0.1:5000 |
-| **Angular** (Node) | The new assessor screen (`/assess`) and wheel (`/wheel`) prototype. Uses built-in **mock data**, so edits are lost on reload | `npm start` | http://localhost:4200 |
+| **Angular** (Node) | The new assessor screen (`/assess`), wheel (`/wheel`), and home overview. Reads the live Flask assessor API during local development | `npm start` | http://localhost:4200 |
 
-You can run either one alone, or both at once in two terminals. They do not talk to each other yet.
+You can run either one alone, or both at once in two terminals. For the Angular UI to show live data and save evaluations, run both apps together.
 
 ---
 
@@ -125,7 +125,7 @@ Then open **http://localhost:4200**. Press **Ctrl+C** to stop. `npm install` nee
 | First Flask request after a break is slow or fails | Neon's free tier was asleep. Refresh after a few seconds |
 | Output says `Database: sqlite:///...` but you wanted Neon | `.env` must be named exactly `.env`, sit in the repo root, and have `DATABASE_URL` filled in |
 | `db upgrade` fails through the pooled host | Temporarily use Neon's **direct** connection string in `.env` for that command |
-| Angular ratings disappear on reload | Expected. Angular uses mock data until it is connected to the Flask API |
+| Angular shows loading/errors or no live exercise data | Make sure the Flask app is also running on `http://127.0.0.1:5000`, because the Angular UI now loads the live assessor catalog API |
 
 ---
 
@@ -221,7 +221,7 @@ MATT-SR-Capstone/
 ├── test_app.py            # pytest tests for the Flask app (with conftest.py)
 ├── package.json           # Angular: npm scripts and dependencies
 ├── angular.json
-├── src/                   # Angular app (src/app holds components, services, mock data)
+├── src/                   # Angular app (src/app holds components, services, and API-backed UI)
 ├── public/                # Angular static assets
 └── docs/
     ├── PROJECT_PLAN.md
@@ -231,6 +231,7 @@ MATT-SR-Capstone/
 ## Important notes
 
 - Task wheel uses **D3 v7.9, bundled in `static/vendor/d3.min.js`** (ISC license in `static/vendor/d3.LICENSE.txt`), so it works offline.
+- The current backend implementation path is **Python Flask + SQLAlchemy + Neon PostgreSQL**.
 - The Flask server runs in **development mode**; do not expose it publicly. There is **no authentication or authorization yet**: `DEMO_USER` in `config.py` stands in for the signed-in user, and the `User` and `assessor_teams` tables are in place for the upcoming role-based and team-based permissions.
 - Buttons marked DEMO and the CHAT placeholder are not attached to real accounts or services.
 - OPFOR records and evaluations are read-only in the UI for now; the pages show whatever is in the database. Write endpoints, auth, and the MSEL import are still to be built.
@@ -239,41 +240,39 @@ MATT-SR-Capstone/
 
 ## Angular frontend (prototype)
 
-**Unofficial training prototype for senior design.** This contains invented sample data, not OCRI data or proprietary MATT source. It is not an authenticated production application.
+**Unofficial training prototype for senior design.** This is not an authenticated production application.
 
 ### Features
 
-- `/` home
-- `/assess` team/day/play-card filters, measure guidance, rating and comments, save confirmation, existing comment preview
-- `/wheel` D3 sunburst with drill-down, Back (one level), Reset (root), click measure to navigate to assessment
-- shared in-memory `EvaluationService` and typed models; **all edits disappear on reload**
+- `/` home overview with live exercise/catalog summary
+- `/assess` team/day/play-card filters, measure guidance, rating and comments, save confirmation, and backend validation feedback
+- `/wheel` D3 sunburst with drill-down, Back (one level), Reset (root), click measure to navigate to assessment, and live evaluation-status coloring
+- shared typed models backed by the Flask assessor catalog API during local development
 
 ### Source map
 
 | File | Use |
 |---|---|
-| `src/app/models.ts` | API contract draft interfaces |
-| `src/app/mock-data.ts` | Public fictional tasks, teams, cards, guidance |
-| `src/app/evaluation.service.ts` | Local read/write logic to replace with API calls |
-| `src/app/assessor.component.ts` | Srithan's Step 4 evaluation screen |
-| `src/app/wheel.component.ts` | Sam's Step 5 wheel reference |
+| `src/app/models.ts` | Typed API contract interfaces |
+| `src/app/evaluation.service.ts` | Live catalog load/save logic for the Angular UI |
+| `src/app/assessor.component.ts` | Assessor workflow screen |
+| `src/app/wheel.component.ts` | Wheel view using live catalog/evaluation data |
+| `src/app/home.component.ts` | Home overview using live catalog summary |
 | `src/app/app.routes.ts` | Page routes |
 | `src/styles.css` | Shared styling |
 
-### Proposed API contract — DISCUSS WITH TEAM, NOT IMPLEMENTED
+### API contract notes
 
 | Method | Example route | Purpose |
 |---|---|---|
 | GET | `/api/me` | Current user, role and assigned teams |
-| GET | `/api/exercises/{exerciseId}/teams` | Teams authorized for this user |
-| GET | `/api/teams/{teamId}/play-cards?day=2` | Play cards filtered by team/day |
-| GET | `/api/teams/{teamId}/measures` | Assigned task hierarchy and assessor guidance |
-| GET | `/api/teams/{teamId}/evaluations?day=2` | Existing evaluations and comments |
+| GET | `/api/me` | Current user and role |
+| GET | `/api/assessor/catalog` | Authorized assessor-facing exercise, teams, tasks, measures, play cards, and evaluations |
 | PUT | `/api/teams/{teamId}/evaluations/{measureId}?playCardId=pc-b` | Upsert rating/comment for measure/card |
 
-**Important:** The server must authorize each request, enforce team scope, and identify the current user; front-end filters are not access controls. Team should decide the actual route shapes, identifiers, conflict behavior, and whether an evaluation is unique by `(teamId, measureId, playCardId)`.
+**Important:** The server must authorize each request, enforce team scope, and identify the current user; front-end filters are not access controls. The current implementation keys evaluations by `(teamId, measureId, playCardId, day)`.
 
-### Example proposed PUT JSON body
+### Example PUT JSON body
 
 ```json
 {
@@ -282,14 +281,14 @@ MATT-SR-Capstone/
 }
 ```
 
-A real implementation also needs an authenticated HTTP client, loading/error handling, input validation, audit fields, concurrency rules, and tests. Do not add real access tokens or sponsor data to source control.
+The current Angular UI now includes loading/error handling and server validation display, but a real production implementation still needs authenticated user context, stronger authorization, audit fields, concurrency rules, and broader automated test coverage. Do not add real access tokens or sponsor data to source control.
 
-### Suggested first changes
+### Suggested next changes
 
-1. Ask Xuhui to finalize core task/task/measure and play-card relations.
-2. Agree on API endpoints with Luke and Cooper before replacing mock service.
-3. Add loading, error, and server validation states to the assessor form.
-4. Decide how assessments marked Not Assessed should be represented and reported.
-5. Add Angular unit tests and CI once team environment is agreed.
+1. Replace `DEMO_USER` with real auth/session handling.
+2. Add Angular unit/integration tests for the API-backed views.
+3. Expand live API coverage for any remaining legacy Flask-rendered overview pages if the team keeps both UIs.
+4. Tighten permission rules for lead/admin access by event scope.
+5. Decide how assessments marked Not Assessed should be represented and reported.
 
 To build for deployment, run `npm run build`. Configure production environment and API endpoints only after team review.

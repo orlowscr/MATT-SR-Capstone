@@ -1,5 +1,6 @@
 """MATT-inspired training dashboard prototype. Not affiliated with the original MATT product."""
 from flask import Flask, jsonify, render_template, request
+from flask_cors import CORS
 
 import queries
 from config import Config
@@ -15,6 +16,7 @@ def create_app(test_config=None):
 
     db.init_app(app)
     migrate.init_app(app, db)
+    CORS(app, resources={r"/api/*": {"origins": ["http://localhost:4200", "http://127.0.0.1:4200"]}})
     register_cli(app)
 
     @app.context_processor
@@ -56,6 +58,47 @@ def create_app(test_config=None):
     @app.get("/api/assessment")
     def api_assessment():
         return jsonify(queries.assessment_data(queries.current_event()))
+
+    @app.get("/api/me")
+    def api_me():
+        event = queries.current_event()
+        if event is None:
+            return jsonify({"message": "No active event"}), 404
+        catalog = queries.assessor_catalog(event, app.config["DEMO_USER"])
+        if catalog is None:
+            return jsonify({"message": "No active event"}), 404
+        return jsonify(catalog["me"])
+
+    @app.get("/api/assessor/catalog")
+    def api_assessor_catalog():
+        event = queries.current_event()
+        catalog = queries.assessor_catalog(event, app.config["DEMO_USER"])
+        if catalog is None:
+            return jsonify({"message": "No active event"}), 404
+        return jsonify(catalog)
+
+    @app.put("/api/teams/<int:team_id>/evaluations/<int:measure_id>")
+    def api_save_evaluation(team_id, measure_id):
+        event = queries.current_event()
+        body = request.get_json(silent=True)
+        try:
+            payload = queries.parse_evaluation_payload(body, event.day if event else 1)
+            record = queries.save_assessment(
+                event=event,
+                username=app.config["DEMO_USER"],
+                team_id=team_id,
+                measure_id=measure_id,
+                play_card_id=request.args.get("playCardId", payload["play_card_id"]),
+                day=payload["day"],
+                rating=payload["rating"],
+                comment=payload["comment"],
+            )
+            return jsonify(queries.evaluation_to_api(record))
+        except queries.ApiError as exc:
+            response = {"message": exc.message}
+            if exc.details:
+                response["errors"] = exc.details
+            return jsonify(response), exc.status_code
 
     return app
 

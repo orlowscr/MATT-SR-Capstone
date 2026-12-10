@@ -59,18 +59,27 @@ def seed_database(reset=False):
     leaves = []
     _add_nodes(event, seed_data.TASKS, leaves=leaves)
     db.session.flush()
+    leaf_by_code = {node.code: node for node, _ in leaves}
 
     for node, status in leaves:
         workflow, rating = _STATUS_TO_EVAL[status]
-        db.session.add(Evaluation(node_id=node.id, team_id=teams[seed_data.ASSESSED_TEAM].id,
-                                  status=workflow, rating=rating))
+        db.session.add(Evaluation(
+            node_id=node.id,
+            team_id=teams[seed_data.ASSESSED_TEAM].id,
+            play_card="general",
+            day=event.day,
+            status=workflow,
+            rating=rating,
+        ))
 
     for item in seed_data.INJECTS:
-        db.session.add(Inject(
+        inject = Inject(
             event_id=event.id, team_id=teams[item["team"]].id, code=item["id"], title=item["title"],
             inject_type=item["type"], day=item["day"], status=item["status"],
             priority=item["priority"], description=item["description"],
-        ))
+        )
+        inject.measures = [leaf_by_code[code] for code in item.get("measure_codes", []) if code in leaf_by_code]
+        db.session.add(inject)
     db.session.commit()
     return True
 
