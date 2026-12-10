@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { AfterViewInit, Component, ElementRef, OnDestroy, ViewChild, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import * as d3 from 'd3';
 import { EvaluationService } from './evaluation.service';
@@ -7,11 +7,21 @@ import { CoreTask, Measure, Task, Team } from './models';
 
 interface WheelDatum {
   name: string;
+  title: string;
   id: string;
   type: 'root' | 'core' | 'task' | 'measure';
   children?: WheelDatum[];
-  value?: number;
 }
+
+interface Arc { x0: number; x1: number; y0: number; y1: number; }
+type WheelNode = d3.HierarchyRectangularNode<WheelDatum> & { current: Arc; target: Arc };
+
+// Same look and behavior as the Flask Task Wheel (static/js/app.js): two rings at a time,
+// click a segment to zoom in, click the center to zoom out.
+const RINGS = 2;
+const PARENT_COLORS: Record<string, string> = { core: '#1f5fa8', task: '#4f8fd6' };
+const RATING_COLORS: Record<string, string> = { GREEN: '#22c55e', YELLOW: '#facc15', RED: '#ef4444' };
+const NOT_ASSESSED = '#cbd5e1';
 
 @Component({
   selector: 'app-wheel',
@@ -22,7 +32,7 @@ interface WheelDatum {
   <div>
     <span class="eyebrow">ASSESSMENT OVERVIEW</span>
     <h1>Core Task Wheel</h1>
-    <p>Live task hierarchy with evaluation status by team. Click a measure to open its assessment.</p>
+    <p>Click a segment to zoom in. Click the center to zoom out. Click a measure to open its assessment.</p>
   </div>
   <span class="tag">{{ api.loading() ? 'Loading…' : 'Live API' }}</span>
 </section>
@@ -36,8 +46,8 @@ interface WheelDatum {
   </section>
   <aside class="panel legend">
     <div class="wheel-toolbar">
-      <button class="button outline" (click)="back()" [disabled]="path().length===1">← Back</button>
-      <button class="button outline" (click)="reset()" [disabled]="path().length===1">Reset view</button>
+      <button class="button outline" (click)="back()" [disabled]="!zoomed()">← Back</button>
+      <button class="button outline" (click)="reset()" [disabled]="!zoomed()">Reset view</button>
     </div>
     <p class="muted">Viewing: <strong>{{ currentName() }}</strong></p>
     <label class="team-pick">
@@ -51,163 +61,284 @@ interface WheelDatum {
     <p><span class="swatch" style="background:#facc15"></span> Yellow — partial</p>
     <p><span class="swatch" style="background:#ef4444"></span> Red — needs improvement</p>
     <p><span class="swatch" style="background:#cbd5e1"></span> Not assessed</p>
-    <p>Measure colors now reflect the saved evaluation for the selected team and current play card/day when available.</p>
+    <p><span class="swatch" style="background:#1f5fa8"></span> Core task · <span class="swatch" style="background:#4f8fd6;margin-left:6px"></span> Task</p>
     <div class="guidance">
-      <strong>Selected</strong>
+      <strong>Details</strong>
       <p>{{ selectedInfo() }}</p>
     </div>
   </aside>
 </div>
 `,
 })
-export class WheelComponent implements AfterViewInit, OnDestroy {
+export class WheelComponent implements OnInit, OnDestroy {
   readonly api = inject(EvaluationService);
   private readonly router = inject(Router);
 
-  @ViewChild('chart') chart!: ElementRef<HTMLDivElement>;
-
   readonly currentName = signal('Exercise');
-  readonly selectedInfo = signal('Click a segment to explore.');
+  readonly selectedInfo = signal('Hover a segment for details.');
   readonly selectedTeamId = signal('');
+  readonly zoomed = signal(false);
   readonly activePlayCard = computed(() => this.api.playCards().find(card => card.day === this.api.exercise().currentDay));
-  readonly root = computed<WheelDatum>(() => ({
+  readonly rootData = computed<WheelDatum>(() => ({
     name: this.api.exercise().name || 'Exercise',
+    title: 'All core tasks',
     id: 'root',
     type: 'root',
     children: this.api.coreTasks().map((coreTask: CoreTask) => ({
       id: coreTask.id,
       name: coreTask.name,
+      title: coreTask.name,
       type: 'core' as const,
       children: coreTask.tasks.map((task: Task) => ({
         id: task.id,
         name: task.code,
+        title: task.title,
         type: 'task' as const,
         children: this.api.measures()
           .filter((measure: Measure) => measure.taskId === task.id)
-          .map((measure: Measure) => ({ id: measure.id, name: measure.code, type: 'measure' as const, value: 1 })),
+          .map((measure: Measure) => ({ id: measure.id, name: measure.code, title: measure.title, type: 'measure' as const })),
       })),
     })),
   }));
-  readonly path = signal<WheelDatum[]>([]);
 
+  private chartEl?: HTMLDivElement;
+  private root?: WheelNode;
+  private focus?: WheelNode;
+  private focusId = 'root';
+  private width = 0;
+  private zoomTo?: (p: WheelNode, animate?: boolean) => void;
+  private recolor?: () => void;
   private resize?: ResizeObserver;
-  private readonly onResize = () => this.draw();
+  private timer?: d3.Timer;
 
-  async ngAfterViewInit() {
+  // The chart div sits inside *ngIf, so it appears only after the catalog loads. Draw as soon as it exists.
+  @ViewChild('chart') set chart(ref: ElementRef<HTMLDivElement> | undefined) {
+    if (ref?.nativeElement === this.chartEl) return;
+    this.resize?.disconnect();
+    this.chartEl = ref?.nativeElement;
+    if (!this.chartEl) return;
+    if (!this.selectedTeamId()) this.selectedTeamId.set(this.api.teams()[0]?.id || '');
+    this.draw();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resize = new ResizeObserver(() => {
+        if (this.chartEl && Math.abs(this.chartEl.clientWidth - this.width) > 4) this.draw();
+      });
+      this.resize.observe(this.chartEl);
+    }
+  }
+
+  async ngOnInit() {
     if (!this.api.teams().length && !this.api.loading()) {
       await this.api.loadCatalog();
-    }
-    if (!this.api.loadError()) {
-      this.selectedTeamId.set(this.api.teams()[0]?.id || '');
-      this.reset();
-      this.draw();
-      window.addEventListener('resize', this.onResize);
-      if (typeof ResizeObserver !== 'undefined') {
-        this.resize = new ResizeObserver(() => this.draw());
-        this.resize.observe(this.chart.nativeElement);
-      }
     }
   }
 
   ngOnDestroy() {
     this.resize?.disconnect();
-    window.removeEventListener('resize', this.onResize);
+    this.timer?.stop();
   }
 
   reset() {
-    this.path.set([this.root()]);
-    this.update();
+    if (this.root) this.zoomTo?.(this.root);
   }
 
   back() {
-    if (this.path().length > 1) {
-      this.path.update(items => items.slice(0, -1));
-      this.update();
-    }
+    if (this.focus?.parent) this.zoomTo?.(this.focus.parent as WheelNode);
   }
 
   changeTeam(teamId: string) {
     this.selectedTeamId.set(teamId);
     this.selectedInfo.set(`Showing saved evaluation status for ${this.teamName(teamId)}.`);
-    this.draw();
-  }
-
-  private update() {
-    this.currentName.set(this.path()[this.path().length - 1]?.name || this.root().name);
-    this.draw();
-  }
-
-  private enter(d: WheelDatum) {
-    if (d === this.path()[this.path().length - 1]) {
-      this.back();
-      return;
-    }
-    if (d.type === 'measure') {
-      this.router.navigate(['/assess'], { queryParams: { measure: d.id, team: this.selectedTeamId() } });
-      return;
-    }
-    this.path.update(items => [...items, d]);
-    this.selectedInfo.set(`${d.name} selected. Use Back to return.`);
-    this.update();
+    this.recolor?.();
   }
 
   private teamName(teamId: string): string {
     return this.api.teams().find((team: Team) => team.id === teamId)?.name || 'selected team';
   }
 
-  private measureColor(measureId: string): string {
-    const playCardId = this.activePlayCard()?.id || 'general';
-    const evaluation = this.api.find(this.selectedTeamId(), measureId, playCardId, this.api.exercise().currentDay);
-    switch (evaluation?.rating) {
-      case 'GREEN':
-        return '#22c55e';
-      case 'YELLOW':
-        return '#facc15';
-      case 'RED':
-        return '#ef4444';
-      default:
-        return '#cbd5e1';
+  private rating(measureId: string): string | undefined {
+    // Prefer today's play card, then fall back to the general (no play card) evaluation.
+    const day = this.api.exercise().currentDay;
+    const playCardId = this.activePlayCard()?.id;
+    const evaluation = (playCardId && this.api.find(this.selectedTeamId(), measureId, playCardId, day))
+      || this.api.find(this.selectedTeamId(), measureId, 'general', day);
+    return evaluation?.rating;
+  }
+
+  private fill(d: WheelNode): string {
+    if (d.data.type !== 'measure') return PARENT_COLORS[d.data.type];
+    return RATING_COLORS[this.rating(d.data.id) || ''] || NOT_ASSESSED;
+  }
+
+  private describe(d: WheelNode): string {
+    if (d.data.type === 'measure') {
+      const rating = this.rating(d.data.id)?.replace('_', ' ').toLowerCase() || 'not assessed';
+      return `${d.data.name}: ${d.data.title}. Status for ${this.teamName(this.selectedTeamId())}: ${rating}. Click to evaluate.`;
     }
+    const count = d.leaves().filter(l => l.data.type === 'measure').length;
+    const what = d.data.type === 'core' ? `${d.children?.length || 0} tasks, ${count} measures` : `${count} measures`;
+    return `${d.data.name}${d.data.title !== d.data.name ? `: ${d.data.title}` : ''} (${what}). Click to zoom in.`;
   }
 
   draw() {
-    if (!this.chart || !this.path().length) return;
-    const el = this.chart.nativeElement;
+    const el = this.chartEl;
+    if (!el || !this.api.coreTasks().length) return;
     el.replaceChildren();
     const top = el.getBoundingClientRect().top + window.scrollY;
     const fitHeight = window.innerHeight - top - 24;
-    const size = Math.max(280, Math.min(el.clientWidth || 700, 760, fitHeight));
-    const radius = size / 2 - 18;
-    const root = d3.hierarchy<WheelDatum>(this.path()[this.path().length - 1]).sum(d => d.value || 0) as d3.HierarchyRectangularNode<WheelDatum>;
-    d3.partition<WheelDatum>().size([2 * Math.PI, radius])(root);
-    const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${size} ${size}`).attr('width', size).attr('height', size).attr('aria-label', 'Assessment wheel');
-    const g = svg.append('g').attr('transform', `translate(${size / 2},${size / 2})`);
-    const arc = d3.arc<d3.HierarchyRectangularNode<WheelDatum>>().startAngle(d => d.x0).endAngle(d => d.x1).padAngle(0.008).padRadius(radius / 2)
-      .innerRadius(d => d.y0 === 0 ? 0 : d.y0 * 0.90).outerRadius(d => Math.max(d.y0 * 0.90 + 1, d.y1 * 0.90 - 2));
-    const colors: Record<string, string> = { root: '#10234b', core: '#50b8d6', task: '#94a3b8', measure: '#cbd5e1' };
-    const nodes = g.selectAll<SVGPathElement, d3.HierarchyRectangularNode<WheelDatum>>('path').data(root.descendants()).join('path')
-      .attr('d', arc)
-      .attr('fill', d => d.data.type === 'measure' ? this.measureColor(d.data.id) : colors[d.data.type])
-      .style('stroke', 'var(--wheel-gap,#fff)')
-      .attr('stroke-width', 1.5)
-      .style('cursor', 'pointer')
-      .on('click', (_, d) => this.enter(d.data));
-    nodes.append('title').text(d => {
-      if (d.data.type === 'measure') {
-        const playCardId = this.activePlayCard()?.id || 'general';
-        const evaluation = this.api.find(this.selectedTeamId(), d.data.id, playCardId, this.api.exercise().currentDay);
-        const rating = evaluation?.rating?.replace('_', ' ').toLowerCase() || 'not assessed';
-        return `${d.data.name} — ${rating} for ${this.teamName(this.selectedTeamId())}. Click to evaluate.`;
+    this.width = el.clientWidth;
+    const size = Math.max(320, Math.min(el.clientWidth || 700, 760, fitHeight));
+    const radius = size / ((RINGS + 1) * 2);
+
+    const root = d3.hierarchy<WheelDatum>(this.rootData()).count() as unknown as WheelNode;
+    d3.partition<WheelDatum>().size([2 * Math.PI, root.height + 1])(root as d3.HierarchyNode<WheelDatum>);
+    root.each(d => ((d as WheelNode).current = { x0: d.x0, x1: d.x1, y0: d.y0, y1: d.y1 }));
+    this.root = root;
+
+    const arc = d3.arc<Arc>()
+      .startAngle(d => d.x0).endAngle(d => d.x1)
+      .padAngle(d => Math.min((d.x1 - d.x0) / 2, 0.005)).padRadius(radius * 1.5)
+      .innerRadius(d => d.y0 * radius).outerRadius(d => Math.max(d.y0 * radius, d.y1 * radius - 1));
+    const visible = (d: Arc) => d.y1 <= RINGS + 1 && d.y0 >= 1 && d.x1 > d.x0;
+    // Show a label only when its arc is long enough to hold the text.
+    const labelVisible = (d: Arc, _text: string) => visible(d) && (d.x1 - d.x0) * ((d.y0 + d.y1) / 2) * radius > 15;
+    const labelTransform = (d: Arc) => {
+      const x = ((d.x0 + d.x1) / 2) * 180 / Math.PI;
+      const y = ((d.y0 + d.y1) / 2) * radius;
+      return `rotate(${x - 90}) translate(${y},0) rotate(${x < 180 ? 0 : 180})`;
+    };
+    // Use the full name when it fits across the ring (shrinking the font a little if needed),
+    // else a short form ("Core Task 2" -> "CT 2"), else trim it.
+    const svgEl = d3.select(el).append('svg').attr('width', 0).attr('height', 0).style('position', 'absolute')
+      .style('font', '12px Inter, system-ui, sans-serif');
+    const probe = svgEl.append('text');
+    const widths = new Map<string, number>();
+    const measure = (text: string, px: number, weight: number) => {
+      const key = `${px}|${weight}|${text}`;
+      if (!widths.has(key)) {
+        probe.attr('font-size', `${px}px`).attr('font-weight', weight).text(text);
+        widths.set(key, (probe.node() as SVGTextElement).getComputedTextLength());
       }
-      return `${d.data.name} — click to ${d.depth === 0 ? (this.path().length > 1 ? 'go up one level' : 'stay on the full wheel') : 'zoom'}`;
-    });
-    g.selectAll<SVGTextElement, d3.HierarchyRectangularNode<WheelDatum>>('text.segment').data(root.descendants().filter(d => d.depth > 0 && d.x1 - d.x0 > 0.20))
-      .join('text').attr('class', 'segment').attr('pointer-events', 'none').attr('text-anchor', 'middle').attr('font-size', 12).attr('fill', '#10213d')
-      .attr('transform', d => {
-        const a = (d.x0 + d.x1) / 2 - Math.PI / 2;
-        const r = (d.y0 + d.y1) * 0.45;
-        return `translate(${Math.cos(a) * r},${Math.sin(a) * r}) rotate(${(a * 180 / Math.PI) + 90})`;
-      })
-      .text(d => d.data.name.length > 15 ? `${d.data.name.slice(0, 13)}…` : d.data.name);
+      return widths.get(key)!;
+    };
+    const fits = (d: WheelNode, text: string, px = 12) => measure(text, px, d.data.type === 'core' ? 700 : 500) <= radius - 12;
+    const fontSize = (d: WheelNode) => (fits(d, d.data.name) || !fits(d, d.data.name, 10) ? 12 : 10);
+    const labelText = (d: WheelNode) => {
+      const name = d.data.name;
+      if (fits(d, name, fontSize(d))) return name;
+      const short = name.replace(/^core task\s*/i, 'CT ');
+      if (fits(d, short)) return short;
+      let cut = short;
+      while (cut.length > 3 && !fits(d, `${cut}…`)) cut = cut.slice(0, -1);
+      return `${cut}…`;
+    };
+    const opacity = (d: WheelNode, a: Arc) => (visible(a) ? (d.children ? 1 : 0.9) : 0);
+
+    const svg = d3.select(el).append('svg')
+      .attr('viewBox', `${-size / 2} ${-size / 2} ${size} ${size}`).attr('width', size).attr('height', size)
+      .attr('aria-label', 'Assessment wheel').style('font', '12px Inter, system-ui, sans-serif');
+    const g = svg.append('g');
+    const nodes = root.descendants().slice(1) as WheelNode[];
+
+    const path = g.selectAll<SVGPathElement, WheelNode>('path').data(nodes).join('path')
+      .attr('fill', d => this.fill(d))
+      .attr('fill-opacity', d => opacity(d, d.current))
+      .attr('stroke-opacity', d => +visible(d.current))
+      .attr('pointer-events', d => (visible(d.current) ? 'auto' : 'none'))
+      .style('stroke', 'var(--wheel-gap,#fff)').attr('stroke-width', 1.5)
+      .style('cursor', 'pointer')
+      .attr('d', d => arc(d.current))
+      .on('mouseover', (_, d) => this.selectedInfo.set(this.describe(d)))
+      .on('click', (_, d) => {
+        if (d.data.type === 'measure') {
+          this.router.navigate(['/assess'], { queryParams: { measure: d.data.id, team: this.selectedTeamId() } });
+        } else if (d.children) {
+          zoom(d);
+        }
+      });
+    const titles = path.append('title').text(d => this.describe(d));
+
+    const label = g.append('g').attr('pointer-events', 'none').attr('text-anchor', 'middle')
+      .selectAll<SVGTextElement, WheelNode>('text').data(nodes).join('text')
+      .attr('dy', '0.35em')
+      .attr('fill', d => (d.data.type === 'measure' ? '#10213d' : '#ffffff'))
+      .attr('font-weight', d => (d.data.type === 'core' ? 700 : 500))
+      .attr('font-size', d => `${fontSize(d)}px`)
+      .attr('fill-opacity', d => +labelVisible(d.current, labelText(d)))
+      .attr('transform', d => labelTransform(d.current))
+      .text(labelText);
+
+    const center = svg.append('circle').attr('r', radius - 2)
+      .style('fill', 'var(--wheel-center,#10234b)').style('cursor', 'pointer')
+      .on('click', () => this.back());
+    center.append('title').text('Click to zoom out');
+    const centerText = svg.append('text').attr('text-anchor', 'middle').attr('pointer-events', 'none')
+      .style('fill', '#ffffff');
+    const setCenter = (p: WheelNode) => {
+      centerText.selectAll('tspan').remove();
+      centerText.append('tspan').attr('x', 0).attr('dy', p.parent ? '-0.3em' : '0.35em')
+        .style('font-weight', 700).style('font-size', '15px')
+        .text(p.data.name.length > 18 ? `${p.data.name.slice(0, 17)}…` : p.data.name);
+      if (p.parent) {
+        centerText.append('tspan').attr('x', 0).attr('dy', '1.5em').style('font-size', '11px').style('opacity', 0.8)
+          .text('↑ click to zoom out');
+      }
+    };
+
+    const zoom = (p: WheelNode, animate = true) => {
+      this.focus = p;
+      this.focusId = p.data.id;
+      this.zoomed.set(!!p.parent);
+      this.currentName.set(p.data.name);
+      setCenter(p);
+      root.each(n => {
+        const d = n as WheelNode;
+        d.target = {
+          x0: Math.max(0, Math.min(1, (d.x0 - p.x0) / (p.x1 - p.x0))) * 2 * Math.PI,
+          x1: Math.max(0, Math.min(1, (d.x1 - p.x0) / (p.x1 - p.x0))) * 2 * Math.PI,
+          y0: Math.max(0, d.y0 - p.depth),
+          y1: Math.max(0, d.y1 - p.depth),
+        };
+      });
+      const render = (labels: boolean) => {
+        path.attr('d', d => arc(d.current));
+        if (labels) label.attr('transform', d => labelTransform(d.current));
+      };
+      const settle = () => {
+        nodes.forEach(d => (d.current = d.target));
+        path.attr('fill-opacity', d => opacity(d, d.current)).attr('stroke-opacity', d => +visible(d.current))
+          .attr('pointer-events', d => (visible(d.current) ? 'auto' : 'none'));
+        label.attr('fill-opacity', d => +labelVisible(d.current, labelText(d)));
+        render(true);
+      };
+      this.timer?.stop();
+      if (!animate) {
+        settle();
+        return;
+      }
+      // Animate with a plain d3 timer. selection.transition() is missing from the Angular build of d3.
+      const from = new Map(nodes.map(d => [d, d3.interpolate(d.current, d.target)]));
+      label.attr('fill-opacity', 0);
+      path.attr('pointer-events', 'none')
+        .attr('fill-opacity', d => (visible(d.current) || visible(d.target) ? (d.children ? 1 : 0.9) : 0));
+      this.timer = d3.timer(elapsed => {
+        const k = d3.easeCubicInOut(Math.min(1, elapsed / 650));
+        nodes.forEach(d => (d.current = from.get(d)!(k)));
+        render(false);
+        if (k >= 1) {
+          this.timer?.stop();
+          settle();
+        }
+      });
+    };
+    this.zoomTo = zoom;
+    this.recolor = () => {
+      path.attr('fill', d => this.fill(d));
+      titles.text(d => this.describe(d));
+    };
+
+    // Keep the zoom level across redraws (window resize).
+    const keep = (root.descendants() as WheelNode[]).find(d => d.data.id === this.focusId) || root;
+    zoom(keep, false);
   }
 }
