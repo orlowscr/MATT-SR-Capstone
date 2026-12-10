@@ -1,4 +1,8 @@
 """Read-side helpers that shape database rows into the JSON the frontend already expects."""
+import csv
+import io
+import re
+
 from extensions import db
 from models import Event, Evaluation, Inject, Node, Team, User
 
@@ -336,3 +340,104 @@ def save_assessment(event, username, team_id, measure_id, play_card_id, day, rat
     record.updated_by_id = user.id
     db.session.commit()
     return record
+
+
+# ---------- evaluation report (CSV export) ----------
+
+REPORT_COLUMNS = ["Team", "Day", "Play card", "Core task", "Measure code", "Measure",
+                  "Rating", "Comment", "Assessor", "Last updated (UTC)"]
+# Same wording as the assessor screen, so the report reads the way assessors entered it.
+REPORT_RATING_LABELS = {
+    "green": "Green (Complete)",
+    "amber": "Yellow (Partial)",
+    "red": "Red (Needs improvement)",
+    "blue": "Blue",
+    "unscored": "Not assessed",
+}
+# Spreadsheet apps run cells that start with these as formulas ("CSV injection"), and a
+# comment is free text typed by an assessor, so such cells get a leading apostrophe.
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def evaluation_report(event, team_ids=None, team_id=None, day=None):
+    """One row per evaluated measure, with the assessor's comment, for the report export.
+
+    Unevaluated items (no rating and no comment) are left out. team_ids limits the rows to the
+    teams the user may see (None = every team); team_id and day narrow the report further.
+    """
+    if event is None:
+        return []
+    nodes = {n.id: n for n in Node.query.filter_by(event_id=event.id).all()}
+
+    def core_task(node):
+        while node.parent_id is not None:
+            node = nodes[node.parent_id]
+        return node.name
+
+    has_comment = db.func.length(db.func.trim(db.func.coalesce(Evaluation.comment, ""))) > 0
+    query = (Evaluation.query
+             .join(Node, Evaluation.node_id == Node.id)
+             .join(Team, Evaluation.team_id == Team.id)
+             .filter(Node.event_id == event.id)
+             .filter(db.or_(Evaluation.rating != "unscored", has_comment)))
+    if team_ids is not None:
+        query = query.filter(Evaluation.team_id.in_(team_ids))
+    if team_id is not None:
+        query = query.filter(Evaluation.team_id == team_id)
+    if day is not None:
+        query = query.filter(Evaluation.day == day)
+    evals = query.order_by(Team.name, Evaluation.day, Evaluation.play_card, Node.code).all()
+
+    card_titles = {i.code: i.title for i in Inject.query.filter_by(event_id=event.id)}
+    user_ids = {e.updated_by_id for e in evals if e.updated_by_id is not None}
+    usernames = {u.id: u.username for u in User.query.filter(User.id.in_(user_ids))} if user_ids else {}
+
+    def card_label(code):
+        if code == "general":
+            return "General (no play card)"
+        title = card_titles.get(code)
+        return f"{code} - {title}" if title else code
+
+    return [{
+        "Team": e.team.name,
+        "Day": e.day,
+        "Play card": card_label(e.play_card),
+        "Core task": core_task(nodes[e.node_id]),
+        "Measure code": e.node.code,
+        "Measure": e.node.name,
+        "Rating": REPORT_RATING_LABELS.get(e.rating, e.rating),
+        "Comment": (e.comment or "").strip(),
+        "Assessor": usernames.get(e.updated_by_id, ""),
+        "Last updated (UTC)": e.updated_at.strftime("%Y-%m-%d %H:%M") if e.updated_at else "",
+    } for e in evals]
+
+
+def _safe_cell(value):
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+        return "'" + value
+    return value
+
+
+def report_csv(rows):
+    """CSV text for evaluation_report() rows. Starts with a UTF-8 BOM so Excel shows accents correctly."""
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=REPORT_COLUMNS)
+    writer.writeheader()
+    for row in rows:
+        writer.writerow({key: _safe_cell(value) for key, value in row.items()})
+    return "\ufeff" + out.getvalue()
+
+
+def report_filename(event, team=None, day=None, today=None):
+    """e.g. matt-report_capstone-course_blue-team-a_day-2_2026-12-10.csv"""
+    def slug(text):
+        return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "x"
+
+    parts = ["matt-report", slug(event.name if event else "no-event")]
+    if team is not None:
+        parts.append(slug(team.name))
+    if day is not None:
+        parts.append(f"day-{day}")
+    if today is not None:
+        parts.append(today.isoformat())
+    return "_".join(parts) + ".csv"

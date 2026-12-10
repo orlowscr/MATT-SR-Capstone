@@ -52,7 +52,7 @@ The current Flask prototype in this repository is the active implementation path
 | **3. Authentication and team-based permissions** | Login; Assessor, Assessment Lead, and Administrator roles; assessors limited to their assigned team(s), enforced on the server | Luke Link, Cooper Orlowski | User and Team models from Step 2 |
 | **4. Evaluation API and assessor screen** | Evaluations grouped by play card and day; assessor comments shown in the list; clear confirmation when an entry is saved | Srithan Mopuru | Steps 2 and 3 |
 | **5. Assessment wheel** | Readable labels, back and reset navigation, and selecting a measure opens its evaluation | Sam Anderson | Step 4 API |
-| **Later** | Report export (includes comments, leaves out unevaluated items); data import with validation, preview, and row-level error reporting | To be assigned | Steps 4 and 5 |
+| **Later** | Report export (includes comments, leaves out unevaluated items): **first version done** as a CSV download (`GET /api/report.csv`; see README); data import with validation, preview, and row-level error reporting | To be assigned | Steps 4 and 5 |
 
 ### Working agreements
 
@@ -73,7 +73,7 @@ The current Flask prototype in this repository is the active implementation path
 | Evaluations grouped by play card; assessor input visible in the list (10/22) | Step 4 |
 | Per-measure assessor guidance field (10/22) | Steps 2 and 4 |
 | Task lists assigned per team rather than per event (10/15, 10/22) | Step 2 |
-| Readable report export with comments (10/22) | Later |
+| Readable report export with comments (10/22) | Later (CSV export in place; format to confirm with end users) |
 | Flexible imports and alphanumeric event IDs (10/15) | Later |
 | Separate production and development environments (contract) | Step 1 |
 

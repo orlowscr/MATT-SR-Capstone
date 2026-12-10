@@ -42,6 +42,11 @@ button:disabled { opacity:.6; cursor:default; }
 #wheel svg { width:100%; height:auto; max-height:min(640px, calc(100vh - 200px)); }
 .filters { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:12px 0; }
 .filters select { padding:4px; }
+.report-form { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+.report-form label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); }
+.report-form select { padding:5px; background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:4px; }
+.report-panel h2 { margin:0 0 4px; font-size:17px; }
+.report-panel p { margin:0 0 12px; }
 .columns { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
 .column { background:var(--column); border-radius:8px; padding:12px; min-height:200px; }
 .column h2 { margin:0 0 10px; font-size:16px; }

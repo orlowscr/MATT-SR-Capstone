@@ -1,5 +1,7 @@
 """MATT-inspired training dashboard prototype. Not affiliated with the original MATT product."""
-from flask import Flask, abort, jsonify, render_template, request
+from datetime import date
+
+from flask import Flask, Response, abort, jsonify, render_template, request
 from flask_cors import CORS
 from flask_login import current_user, login_required
 
@@ -9,6 +11,11 @@ from config import Config
 from extensions import db, migrate
 from models import Team
 from seed import register_cli
+
+
+def _is_small_int(text):
+    """Plain ASCII digits that fit a database integer ("²" passes isdigit() but breaks int())."""
+    return text.isascii() and text.isdigit() and len(text) <= 9
 
 
 def create_app(test_config=None):
@@ -39,9 +46,12 @@ def create_app(test_config=None):
     @login_required
     def assessment():
         event = queries.current_event()
+        team_ids = visible_team_ids(current_user)
         return render_template("assessment.html", active="assessment",
-                               teams=queries.assessment_data(event, visible_team_ids(current_user)),
-                               core_tasks=queries.core_task_names(event))
+                               teams=queries.assessment_data(event, team_ids),
+                               core_tasks=queries.core_task_names(event),
+                               report_teams=queries.visible_teams(event, team_ids),
+                               report_days=range(1, (event.day if event else 1) + 1))
 
     @app.get("/task-wheel")
     @login_required
@@ -105,6 +115,34 @@ def create_app(test_config=None):
         if catalog is None:
             return jsonify({"message": "No active event"}), 404
         return jsonify(catalog)
+
+    @app.get("/api/report.csv")
+    @login_required
+    def api_report_csv():
+        """Evaluation report: evaluated measures with comments, limited to the user's teams.
+
+        Optional filters: ?team=<team id>&day=<day>. Leave either out (or send "all") for everything.
+        """
+        event = queries.current_event()
+        team = None
+        team_arg = request.args.get("team", "all").strip()
+        if team_arg not in ("", "all"):
+            if not _is_small_int(team_arg):
+                return jsonify(error="team must be a team id."), 400
+            team = get_team_or_abort(int(team_arg))  # 404 unknown, 403 not assigned
+        day = None
+        day_arg = request.args.get("day", "all").strip()
+        if day_arg not in ("", "all"):
+            if not _is_small_int(day_arg) or int(day_arg) < 1:
+                return jsonify(error="day must be a whole number of 1 or more."), 400
+            day = int(day_arg)
+
+        rows = queries.evaluation_report(event, visible_team_ids(current_user),
+                                         team.id if team else None, day)
+        filename = queries.report_filename(event, team, day, date.today())
+        return Response(queries.report_csv(rows), mimetype="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                                 "Cache-Control": "no-store"})
 
     @app.put("/api/teams/<int:team_id>/evaluations/<int:measure_id>")
     @login_required
